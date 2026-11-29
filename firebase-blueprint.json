@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and personal Gemini studio preferences",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "ml", "hi", "kn"]
+        },
+        "hasPersonalApiKey": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "preferredLanguage", "hasPersonalApiKey", "createdAt", "updatedAt"]
+    },
+    "SavedSession": {
+      "title": "SavedSession",
+      "description": "User saved Voli project session including final output, design variant, and chat context",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "websiteName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": ["website", "doubt", "story_video", "plan_creative", "language_class"]
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "finalOutput": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "chatHistory": {
+          "type": "array"
+        },
+        "editThread": {
+          "type": "array"
+        },
+        "selectedDesignIdx": {
+          "type": "integer"
+        },
+        "hasWebsite": {
+          "type": "boolean"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "websiteName", "category", "outputMode", "prompt", "finalOutput", "selectedDesignIdx", "hasWebsite", "date", "badge", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and studio preferences owned strictly by userId"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SavedSession" },
+      "description": "Saved Voli sessions and websites belonging to userId"
+    }
+  }
+}

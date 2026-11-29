@@ -1,0 +1,112 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection ping document for startup connectivity test
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Global Security Primitives
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'preferredLanguage', 'hasPersonalApiKey', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'hasPersonalApiKey', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.preferredLanguage in ['en', 'ml', 'hi', 'kn']
+        && data.hasPersonalApiKey is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SavedSession
+    function isValidSavedSession(data, userId, sessionId) {
+      return data.keys().hasAll(['id', 'userId', 'websiteName', 'category', 'outputMode', 'prompt', 'finalOutput', 'selectedDesignIdx', 'hasWebsite', 'date', 'badge', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'websiteName', 'category', 'outputMode', 'prompt', 'finalOutput', 'chatHistory', 'editThread', 'selectedDesignIdx', 'hasWebsite', 'date', 'badge', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == sessionId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.websiteName is string && data.websiteName.size() > 0 && data.websiteName.size() <= 160
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 120
+        && data.outputMode in ['website', 'doubt', 'story_video', 'plan_creative', 'language_class']
+        && data.prompt is string && data.prompt.size() <= 8000
+        && data.finalOutput is string && data.finalOutput.size() <= 350000
+        && (!('chatHistory' in data) || (data.chatHistory is list && data.chatHistory.size() <= 100 && (data.chatHistory.size() == 0 || data.chatHistory[0] is map)))
+        && (!('editThread' in data) || (data.editThread is list && data.editThread.size() <= 100 && (data.editThread.size() == 0 || data.editThread[0] is map)))
+        && data.selectedDesignIdx is int && data.selectedDesignIdx >= 0 && data.selectedDesignIdx <= 3
+        && data.hasWebsite is bool
+        && data.date is string && data.date.size() <= 64
+        && data.badge is string && data.badge.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profile Documents
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'preferredLanguage', 'hasPersonalApiKey', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Saved Project Sessions Subcollection (Master Gate: strictly owned by userId)
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSavedSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidSavedSession(incoming(), userId, sessionId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['websiteName', 'category', 'outputMode', 'prompt', 'finalOutput', 'chatHistory', 'editThread', 'selectedDesignIdx', 'hasWebsite', 'date', 'badge', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+    }
+  }
+}

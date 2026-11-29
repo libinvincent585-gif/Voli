@@ -1,0 +1,6 @@
+{
+  "name": "Voli",
+  "description": "20–40 AI Agents Collaborating to Build Anything",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

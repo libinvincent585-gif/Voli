@@ -114,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`fixed lg:static inset-y-0 left-0 z-40 w-80 bg-slate-950/90 backdrop-blur-xl border-r border-slate-800 flex flex-col transition-transform duration-300 ${
+      className={`fixed lg:static inset-y-0 left-0 z-40 w-[85vw] max-w-80 lg:w-80 bg-slate-950/95 backdrop-blur-xl border-r border-slate-800 flex flex-col transition-transform duration-300 shrink-0 ${
         isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       }`}
     >
@@ -130,6 +130,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <p className="text-xs text-slate-400">{doneCount} / {agents.length} {t.done}</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label="Close sidebar"
+            className="lg:hidden px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 hover:text-white"
+          >
+            ✕
+          </button>
         </div>
 
         {/* Panel Size Selector */}

@@ -440,3 +440,227 @@ export function detectOutputMode(prompt: string, categoryId?: string): OutputMod
   // 5. Default to plan_creative
   return 'plan_creative';
 }
+
+export interface DetectedTopicRouting {
+  categoryName: string;
+  categoryTab: CategoryItem['category'];
+  department: string;
+  outputMode: OutputMode;
+}
+
+export function detectCategoryAndDepartment(
+  prompt: string,
+  currentMode?: OutputMode
+): DetectedTopicRouting {
+  const p = (prompt || '').toLowerCase();
+
+  // 1. Classroom / Language Learning
+  const autoMode = detectOutputMode(prompt);
+  if (autoMode === 'language_class' || currentMode === 'language_class') {
+    return {
+      categoryName: 'English & Languages Class',
+      categoryTab: 'English & Languages',
+      department: 'Creative & Media',
+      outputMode: 'language_class',
+    };
+  }
+
+  // 2. App, Website, Short-Video Platform & Game Building (Tech & Web Builders)
+  if (autoMode === 'website' || isStrictWebsiteBuildIntent(prompt)) {
+    return {
+      categoryName: 'App & Website Building',
+      categoryTab: 'Websites & Games',
+      department: 'Tech & Web Builders',
+      outputMode: 'website',
+    };
+  }
+
+  // 3. House, Floor Plan, Land & Plot Suitability
+  if (
+    p.includes('land') ||
+    p.includes('plot') ||
+    p.includes('house') ||
+    p.includes('home') ||
+    p.includes('floor plan') ||
+    p.includes('flood') ||
+    p.includes('foundation') ||
+    p.includes('kitchen') ||
+    p.includes('വീട്') ||
+    p.includes('പ്ലോട്ട്') ||
+    p.includes('സ്ഥലം') ||
+    p.includes('ഭൂമി')
+  ) {
+    return {
+      categoryName: 'House & Land',
+      categoryTab: 'House & Land',
+      department: 'Manufacturing & Sourcing',
+      outputMode: autoMode === 'plan_creative' ? 'plan_creative' : 'doubt',
+    };
+  }
+
+  // 4. Stories, Scripts & Video Media
+  if (autoMode === 'story_video') {
+    return {
+      categoryName: 'Stories & Media',
+      categoryTab: 'Stories & Media',
+      department: 'Creative & Media',
+      outputMode: 'story_video',
+    };
+  }
+
+  // 5. School, Science, Math & Education
+  if (
+    p.includes('school') ||
+    p.includes('physics') ||
+    p.includes('chemistry') ||
+    p.includes('biology') ||
+    p.includes('math') ||
+    p.includes('algebra') ||
+    p.includes('trigonometry') ||
+    p.includes('calculus') ||
+    p.includes('exam') ||
+    p.includes('study') ||
+    p.includes('science fair') ||
+    p.includes('പഠനം') ||
+    p.includes('സ്കൂൾ')
+  ) {
+    return {
+      categoryName: 'School & Education',
+      categoryTab: 'School & Education',
+      department: 'First-Principles Panel',
+      outputMode: 'doubt',
+    };
+  }
+
+  // 6. Agriculture, Electronics & DIY
+  if (
+    p.includes('crop') ||
+    p.includes('soil') ||
+    p.includes('farm') ||
+    p.includes('drip') ||
+    p.includes('arduino') ||
+    p.includes('esp32') ||
+    p.includes('circuit') ||
+    p.includes('multimeter') ||
+    p.includes('hydroponic') ||
+    p.includes('mushroom') ||
+    p.includes('കൃഷി')
+  ) {
+    return {
+      categoryName: 'Agri, Electronics & DIY',
+      categoryTab: 'Agri, Electronics & DIY',
+      department: 'Invention & R&D',
+      outputMode: 'doubt',
+    };
+  }
+
+  // 7. Business, Income, Shop & Startup Strategy
+  if (
+    p.includes('business') ||
+    p.includes('startup') ||
+    p.includes('income') ||
+    p.includes('shop') ||
+    p.includes('freelance') ||
+    p.includes('pricing') ||
+    p.includes('pitch') ||
+    p.includes('finance') ||
+    p.includes('ബിസിനസ്') ||
+    p.includes('വരുമാനം')
+  ) {
+    return {
+      categoryName: 'Business & Finance',
+      categoryTab: 'Business & Finance',
+      department: 'Strategy & Finance',
+      outputMode: 'plan_creative',
+    };
+  }
+
+  // 8. Health, Social & Daily Life
+  if (
+    p.includes('health') ||
+    p.includes('sleep') ||
+    p.includes('diet') ||
+    p.includes('workout') ||
+    p.includes('career') ||
+    p.includes('privacy') ||
+    p.includes('etiquette')
+  ) {
+    return {
+      categoryName: 'Health, Social & Life',
+      categoryTab: 'Health, Social & Life',
+      department: 'Strategy & Finance',
+      outputMode: autoMode,
+    };
+  }
+
+  // 9. Market-First Inventions & R&D
+  if (
+    p.includes('invent') ||
+    p.includes('market-first') ||
+    p.includes('uninvented') ||
+    p.includes('prototype') ||
+    p.includes('raincoat') ||
+    p.includes('cooling') ||
+    p.includes('chiller') ||
+    p.includes('dew') ||
+    p.includes('r&d')
+  ) {
+    return {
+      categoryName: 'Market-First Inventions',
+      categoryTab: 'Market-First Inventions',
+      department: 'Invention & R&D',
+      outputMode: 'doubt',
+    };
+  }
+
+  // Fallback by outputMode when prompt is generic
+  if (currentMode === 'website') {
+    return {
+      categoryName: 'App & Website Building',
+      categoryTab: 'Websites & Games',
+      department: 'Tech & Web Builders',
+      outputMode: 'website',
+    };
+  }
+  if (currentMode === 'story_video') {
+    return {
+      categoryName: 'Stories & Media',
+      categoryTab: 'Stories & Media',
+      department: 'Creative & Media',
+      outputMode: 'story_video',
+    };
+  }
+  if (currentMode === 'doubt') {
+    return {
+      categoryName: 'First-Principles Answers',
+      categoryTab: 'School & Education',
+      department: 'First-Principles Panel',
+      outputMode: 'doubt',
+    };
+  }
+
+  return {
+    categoryName: 'Strategy & Execution Plan',
+    categoryTab: 'Business & Finance',
+    department: 'Strategy & Finance',
+    outputMode: currentMode || autoMode,
+  };
+}
+
+export function orderAgentsForDepartment<T extends { id: number; department: string }>(
+  allAgents: T[],
+  primaryDepartment: string,
+  limitCount: number = 80
+): T[] {
+  const primary = allAgents.filter((a) => a.department === primaryDepartment);
+  const criticsAndCompilers = allAgents.filter(
+    (a) => a.department === 'Critics & Compilers' && a.department !== primaryDepartment
+  );
+  const others = allAgents.filter(
+    (a) => a.department !== primaryDepartment && a.department !== 'Critics & Compilers'
+  );
+  // Put primary category specialists first, followed by key critics/compilers, then remaining 80-agent office team
+  const combined = [...primary, ...criticsAndCompilers.slice(0, 5), ...others, ...criticsAndCompilers.slice(5)];
+  return combined.slice(0, limitCount);
+}
+

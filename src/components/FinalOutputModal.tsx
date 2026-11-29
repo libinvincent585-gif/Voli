@@ -586,11 +586,11 @@ export const FinalOutputModal: React.FC<FinalOutputModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 font-sans">
-      <div className="bg-slate-950 border border-slate-800 rounded-3xl w-full max-w-6xl h-[94vh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4 font-sans">
+      <div className="bg-slate-950 border-0 sm:border sm:border-slate-800 rounded-none sm:rounded-3xl w-full max-w-6xl h-[100dvh] sm:h-[94dvh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
         
         {/* Header with Website Name, One-Tap Save & Single-Copy */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="p-2.5 sm:p-4 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2 bg-gradient-to-tr from-emerald-600 via-teal-600 to-indigo-600 rounded-xl text-white shadow-lg shrink-0">
               <CheckCircle2 className="w-5 h-5 text-white" />

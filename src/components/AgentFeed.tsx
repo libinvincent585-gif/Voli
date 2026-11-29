@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Agent } from '../data/agents';
-import { CATEGORIES_150, CategoryItem, OutputMode, detectOutputMode, isStrictWebsiteBuildIntent } from '../data/categories';
+import { CATEGORIES_150, CategoryItem, OutputMode, detectOutputMode, isStrictWebsiteBuildIntent, detectCategoryAndDepartment } from '../data/categories';
 import { ComplexityMode, ComplexityConfig } from '../data/complexity';
 import {
   Play, Pause, Square, Sparkles, Send, RefreshCw, Terminal, AlertCircle,
@@ -129,11 +129,11 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
     recognition.onresult = (event: any) => {
       const speechText = event.results[0][0].transcript;
       setPrompt(speechText);
-      if (isStrictWebsiteBuildIntent(speechText)) {
-        setOutputMode('website');
-      } else {
-        const autoMode = detectOutputMode(speechText);
-        if (autoMode === 'language_class') setOutputMode('language_class');
+      if (speechText.trim()) {
+        const routed = detectCategoryAndDepartment(speechText);
+        setOutputMode(routed.outputMode);
+        setSelectedCategoryTab(routed.categoryTab);
+        if (onCategorySelect) onCategorySelect(routed.categoryName);
       }
       setIsListeningMic(false);
     };
@@ -183,42 +183,42 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-900/60 overflow-hidden font-sans">
+    <div className="flex-1 flex flex-col min-h-0 w-full bg-slate-900/60 overflow-hidden font-sans">
       {/* Top Bar Controls */}
-      <div className="p-4 border-b border-slate-800 bg-slate-950/70 backdrop-blur-md flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-indigo-500 animate-pulse"></span>
-            <h1 className="text-base font-bold text-white tracking-wide">{t.appName}</h1>
+      <div className="p-3 sm:p-4 border-b border-slate-800 bg-slate-950/70 backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+            <h1 className="text-sm sm:text-base font-bold text-white tracking-wide whitespace-nowrap truncate">{t.appName}</h1>
           </div>
-          <span className="text-xs text-slate-400 hidden lg:inline">| {t.tagline}</span>
+          <span className="text-xs text-slate-400 hidden lg:inline truncate">| {t.tagline}</span>
         </div>
 
         {/* Action Controls, Live Touch Class & Story Video Player Trigger */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {onOpenLiveClass && (
             <button
               onClick={onOpenLiveClass}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-lg shadow-emerald-600/25 transition-all"
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-lg shadow-emerald-600/25 transition-all"
             >
-              <BookOpen className="w-4 h-4" /> {t.liveTouchClass || 'Live Touch Class (Step 1)'}
+              <BookOpen className="w-4 h-4 shrink-0" /> <span>{t.liveTouchClass || 'Live Touch Class (Step 1)'}</span>
             </button>
           )}
 
           <button
             onClick={() => setIsStoryPlayerOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-semibold text-xs shadow-lg shadow-purple-600/30 transition-all"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-semibold text-xs shadow-lg shadow-purple-600/30 transition-all"
           >
-            <Film className="w-4 h-4" /> Story Player
+            <Film className="w-4 h-4 shrink-0" /> <span>Story Player</span>
           </button>
 
           {!hasStarted && !isRunning && (
             <button
               onClick={onStart}
               disabled={!prompt.trim()}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
-              <Play className="w-4 h-4 fill-current" /> {t.startTeam}
+              <Play className="w-4 h-4 fill-current shrink-0" /> <span>{t.startTeam}</span>
             </button>
           )}
 
@@ -272,7 +272,7 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
 
       {/* Cooldown Banner */}
       {isCooldown && (
-        <div className="bg-amber-950/60 border-b border-amber-500/30 px-4 py-3 flex items-center justify-between text-amber-300 text-xs">
+        <div className="bg-amber-950/60 border-b border-amber-500/30 px-4 py-3 flex items-center justify-between text-amber-300 text-xs shrink-0">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 animate-spin" />
             <span>{t.cooldownNotice} ({cooldownTimer}s remaining)</span>
@@ -280,10 +280,10 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
         </div>
       )}
 
-      {/* Prompt Input Section & 120 Categories Grid (Shown before start) */}
+      {/* Prompt Input Section & 150+ Categories Grid (Shown before start) */}
       {!hasStarted && (
-        <div className="p-4 sm:p-6 border-b border-slate-800 bg-slate-950/40 space-y-5 overflow-y-auto max-h-[85vh]">
-          <div className="max-w-4xl mx-auto space-y-4">
+        <div className="flex-1 min-h-0 p-3 sm:p-6 bg-slate-950/40 space-y-4 sm:space-y-5 overflow-y-auto w-full">
+          <div className="max-w-5xl mx-auto space-y-4 w-full">
             
             {/* Dynamic Output Mode Selector Chips */}
             <div className="flex flex-wrap items-center gap-2">
@@ -364,7 +364,7 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                   }`}
                 >
                   <div className="font-bold flex items-center gap-1">⚡ Auto Adaptive</div>
-                  <div className="text-[10px] text-slate-400 truncate">Detects size & depth</div>
+                  <div className="text-[10px] text-slate-400 truncate">~1 min build · Fast Q&A</div>
                 </button>
 
                 <button
@@ -377,7 +377,7 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                   }`}
                 >
                   <div className="font-bold flex items-center gap-1">🚀 Quick (Seconds)</div>
-                  <div className="text-[10px] text-slate-400 truncate">Crisp 8–20 sec response</div>
+                  <div className="text-[10px] text-slate-400 truncate">Crisp 10–25 sec response</div>
                 </button>
 
                 <button
@@ -389,8 +389,8 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                       : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1">🔬 Medium / Scientific</div>
-                  <div className="text-[10px] text-slate-400 truncate">1–3 min deep debate</div>
+                  <div className="font-bold flex items-center gap-1">⚡ Round-Table (~1 min)</div>
+                  <div className="text-[10px] text-slate-400 truncate">10–25 experts + Live Code</div>
                 </button>
 
                 <button
@@ -402,8 +402,8 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                       : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1">🌌 Deep (80 Agents)</div>
-                  <div className="text-[10px] text-slate-400 truncate">Up to all 80 turns R&D</div>
+                  <div className="font-bold flex items-center gap-1">🌌 Deep Panel (2–5 min)</div>
+                  <div className="text-[10px] text-slate-400 truncate">25-seat round table / 80 R&D</div>
                 </button>
               </div>
 
@@ -508,10 +508,13 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                   onChange={(e) => {
                     const val = e.target.value;
                     setPrompt(val);
-                    if (isStrictWebsiteBuildIntent(val)) {
-                      setOutputMode('website');
-                    } else if (detectOutputMode(val) === 'language_class') {
-                      setOutputMode('language_class');
+                    if (val.trim().length >= 3) {
+                      const routed = detectCategoryAndDepartment(val);
+                      setOutputMode(routed.outputMode);
+                      setSelectedCategoryTab(routed.categoryTab);
+                      if (onCategorySelect) onCategorySelect(routed.categoryName);
+                    } else if (!val.trim()) {
+                      if (onCategorySelect) onCategorySelect('General');
                     }
                   }}
                   placeholder={t.promptPlaceholder}

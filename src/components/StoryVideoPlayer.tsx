@@ -275,11 +275,11 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
   const activeSceneImageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(activeScene.prompt)}?width=1280&height=720&nologo=true`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl p-2 sm:p-5 font-sans">
-      <div className="bg-slate-950 border border-slate-800 rounded-3xl w-full max-w-6xl h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl p-0 sm:p-4 font-sans">
+      <div className="bg-slate-950 border-0 sm:border sm:border-slate-800 rounded-none sm:rounded-3xl w-full max-w-6xl h-[100dvh] sm:h-[94dvh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
         
         {/* Top Header with Explicit Playback Controls */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="p-3 sm:p-4 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-gradient-to-tr from-purple-600 to-indigo-600 rounded-xl text-white shadow-lg shadow-purple-600/30">
               <Film className="w-5 h-5" />

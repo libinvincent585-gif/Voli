@@ -732,7 +732,7 @@ export const InteractiveClassView: React.FC<InteractiveClassViewProps> = ({
       {/* Sub-Navigation: Track Switcher (250 / 380 / 650) + Class View Style (Chat / Curriculum / Live Sandbox) */}
       <div className="px-3 sm:px-4 py-2.5 border-b border-slate-800 bg-slate-900/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
         {/* 3 Massive Curriculum Track Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="flex items-center gap-1.5 text-xs overflow-x-auto max-w-full pb-0.5 scrollbar-none">
           {CURRICULUM_TRACKS.map((tr) => (
             <button
               key={tr.id}
@@ -742,11 +742,8 @@ export const InteractiveClassView: React.FC<InteractiveClassViewProps> = ({
                 setActiveTrackId(tr.id);
                 setSelectedModuleIdx(-1);
                 setActivePartNumber(1);
-                if (tr.id === 'coding_650' && classMode === 'curriculum') {
-                  // stay in curriculum or allow sandbox jump
-                }
               }}
-              className={`px-3 py-1.5 rounded-xl font-semibold border transition-all flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-semibold border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTrackId === tr.id
                   ? 'bg-emerald-600 text-white border-emerald-400 shadow'
                   : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-white'
@@ -759,33 +756,33 @@ export const InteractiveClassView: React.FC<InteractiveClassViewProps> = ({
         </div>
 
         {/* View Mode: Chat Class vs Full Curriculum Browser vs Step-1 Coding Sandbox */}
-        <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs max-w-full">
           <button
             type="button"
             onClick={() => setClassMode('chat')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap ${
               classMode === 'chat' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <MessageSquare className="w-3.5 h-3.5" /> Chat-Style Class
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" /> Chat-Style Class
           </button>
           <button
             type="button"
             onClick={() => setClassMode('curriculum')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap ${
               classMode === 'curriculum' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Globe className="w-3.5 h-3.5" /> All {activeTrackMeta.totalParts} Parts
+            <Globe className="w-3.5 h-3.5 shrink-0" /> All {activeTrackMeta.totalParts} Parts
           </button>
           <button
             type="button"
             onClick={() => setClassMode('coding')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap ${
               classMode === 'coding' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Code className="w-3.5 h-3.5" /> Live Code Sandbox
+            <Code className="w-3.5 h-3.5 shrink-0" /> Live Code Sandbox
           </button>
         </div>
       </div>
@@ -1370,8 +1367,8 @@ export const InteractiveClassView: React.FC<InteractiveClassViewProps> = ({
 
   if (isModal) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-5">
-        <div className="bg-slate-950 border border-slate-800 rounded-3xl w-full max-w-6xl h-[92vh] overflow-hidden shadow-2xl">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4">
+        <div className="bg-slate-950 border-0 sm:border sm:border-slate-800 rounded-none sm:rounded-3xl w-full max-w-6xl h-[100dvh] sm:h-[94dvh] overflow-hidden shadow-2xl">
           {body}
         </div>
       </div>

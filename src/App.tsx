@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ALL_80_AGENTS, Agent } from './data/agents';
 import { TRANSLATIONS, Language } from './data/translations';
-import { OutputMode, isStrictWebsiteBuildIntent } from './data/categories';
+import { OutputMode, isStrictWebsiteBuildIntent, detectCategoryAndDepartment, orderAgentsForDepartment } from './data/categories';
 import { ComplexityMode, ComplexityConfig, analyzePromptComplexity } from './data/complexity';
 import { Sidebar } from './components/Sidebar';
 import { AgentFeed, DiscussionMessage } from './components/AgentFeed';
@@ -58,7 +58,7 @@ export default function App() {
 
   // Adaptive Complexity & Timing
   const [complexityMode, setComplexityMode] = useState<ComplexityMode>('auto');
-  const [maxCapSeconds, setMaxCapSeconds] = useState<number>(480);
+  const [maxCapSeconds, setMaxCapSeconds] = useState<number>(75);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
   const [isRunning, setIsRunning] = useState(false);
@@ -75,6 +75,7 @@ export default function App() {
   const [cooldownTimer, setCooldownTimer] = useState(0);
 
   const [finalOutput, setFinalOutput] = useState<string | null>(null);
+  const [liveDraftOutput, setLiveDraftOutput] = useState<string>('');
   const [isFinalOutputModalOpen, setIsFinalOutputModalOpen] = useState(false);
 
   // Persistent Session & Multi-Design Live Builder State
@@ -168,6 +169,7 @@ export default function App() {
     setAgentStatuses({});
     setActiveAgentId(null);
     setFinalOutput(null);
+    setLiveDraftOutput('');
     setIsFinalOutputModalOpen(false);
     setActiveSessionId(null);
     setWebsiteName('');
@@ -205,14 +207,14 @@ export default function App() {
     }
   };
 
+  const topicRouting = detectCategoryAndDepartment(prompt, outputMode);
+
   const getActiveAgentsSubset = (): Agent[] => {
     let count = 80;
     if (agentCountOption === 40) count = 40;
     else if (agentCountOption === 60) count = 60;
 
-    const coreAgents = ALL_80_AGENTS.slice(0, count - 8);
-    const criticsAndCompilers = ALL_80_AGENTS.slice(72, 80);
-    return [...coreAgents, ...criticsAndCompilers].slice(0, 80);
+    return orderAgentsForDepartment(ALL_80_AGENTS, topicRouting.department, count);
   };
 
   const activeAgents = getActiveAgentsSubset();
@@ -453,12 +455,20 @@ export default function App() {
 
   const handleStart = () => {
     if (!prompt.trim()) return;
+    const routed = detectCategoryAndDepartment(prompt, outputMode);
     const strictWeb = isStrictWebsiteBuildIntent(prompt);
-    const resolvedMode: OutputMode = strictWeb ? 'website' : outputMode;
-    if (strictWeb && outputMode !== 'website') {
-      setOutputMode('website');
+    const resolvedMode: OutputMode = strictWeb ? 'website' : routed.outputMode;
+    if (outputMode !== resolvedMode) {
+      setOutputMode(resolvedMode);
     }
     outputModeRef.current = resolvedMode;
+
+    const resolvedCategory =
+      !selectedCategory || selectedCategory === 'General' ? routed.categoryName : selectedCategory;
+    if (resolvedCategory !== selectedCategory) {
+      setSelectedCategory(resolvedCategory);
+    }
+    selectedCategoryRef.current = resolvedCategory;
 
     const newSessionId = Date.now().toString();
     const initialName = deriveWebsiteName(prompt, resolvedMode);
@@ -468,6 +478,7 @@ export default function App() {
     setElapsedSeconds(0);
     setAgentStatuses({});
     setFinalOutput(null);
+    setLiveDraftOutput('');
     setActiveSessionId(newSessionId);
     setWebsiteName(initialName);
     setSelectedDesignIdx(0);
@@ -483,6 +494,27 @@ export default function App() {
       void triggerFinalSynthesis(resolvedMode);
       return;
     }
+
+    // Kick off non-blocking background starter draft so Live Code & Preview streams right beneath the Round Table!
+    void fetch('/api/final-output', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPrompt: prompt,
+        history: [],
+        userApiKey: apiKey,
+        outputMode: resolvedMode,
+        selectedCategory: resolvedCategory,
+        language,
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.text) setLiveDraftOutput(d.text);
+      })
+      .catch(() => {
+        /* ignore background draft fetch error */
+      });
 
     setIsRunning(true);
   };
@@ -712,7 +744,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans relative">
+    <div className="flex h-[100dvh] w-full max-w-full bg-slate-950 text-slate-100 overflow-hidden font-sans relative">
       {isSidebarOpen && (
         <div
           onClick={() => setIsSidebarOpen(false)}
@@ -731,15 +763,15 @@ export default function App() {
         t={t}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Header */}
-        <header className="h-14 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md px-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 flex flex-col min-w-0 w-full overflow-hidden">
+        {/* Responsive Header: auto-adapts across mobile phones, tablets, and desktops without overflow */}
+        <header className="min-h-[56px] w-full border-b border-slate-800 bg-slate-950/90 backdrop-blur-md px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             {(hasStarted || finalOutput) && (
               <button
                 onClick={handleBack}
                 title="Back to previous step"
-                className="p-2 rounded-xl bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-1 text-xs font-medium"
+                className="p-1.5 sm:p-2 rounded-xl bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-1 text-xs font-medium shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span className="hidden sm:inline">Back</span>
@@ -748,27 +780,34 @@ export default function App() {
 
             <button
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="lg:hidden p-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white"
+              aria-label="Open 80 Agents sidebar"
+              className="lg:hidden p-1.5 sm:p-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-indigo-600/30">
-                <Sparkles className="w-4 h-4 text-white" />
+
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
               </div>
-              <div>
-                <span className="font-bold text-sm tracking-tight bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent">{t.appName}</span>
-                <span className="text-xs text-slate-400 hidden sm:inline ml-2">| {activeAgents.length} Agents</span>
+              <div className="flex items-center min-w-0">
+                <span className="font-bold text-xs sm:text-sm tracking-tight bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
+                  {t.appName}
+                </span>
+                <span className="text-xs text-slate-400 hidden sm:inline ml-2 whitespace-nowrap">
+                  | {activeAgents.length} Agents
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2.5 min-w-0 max-w-full">
             {/* Top GitHub Button - ONLY shown in website & code mode */}
             {outputMode === 'website' && (
               <button
                 onClick={() => setIsGitHubModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/30 transition-all"
+                title="GitHub Hub"
+                className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/30 transition-all shrink-0"
               >
                 <GitBranch className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">GitHub Hub</span>
@@ -779,7 +818,7 @@ export default function App() {
             <button
               onClick={() => setIsApiKeyModalOpen(true)}
               title={user ? `Signed in as ${user.email}` : 'Sign in with Google & Set Gemini API Key'}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all shrink-0 ${
                 apiKey || user
                   ? 'bg-emerald-600/15 border-emerald-500/30 text-emerald-300'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
@@ -790,7 +829,7 @@ export default function App() {
               ) : (
                 <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden md:inline whitespace-nowrap">
                 {user
                   ? `${(user.displayName || user.email || 'User').split(' ')[0]} · ${apiKey ? 'Key Active' : 'No Key'}`
                   : apiKey
@@ -802,7 +841,7 @@ export default function App() {
             {/* Searchable History Drawer Button */}
             <button
               onClick={() => setIsHistoryDrawerOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-medium transition-all"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-medium transition-all shrink-0"
               title="Open saved websites & sessions history"
             >
               <HistoryIcon className="w-3.5 h-3.5 text-indigo-400" />
@@ -814,10 +853,11 @@ export default function App() {
 
             {/* View Mode Toggle */}
             {hasStarted && (
-              <div className="flex bg-slate-900 p-0.5 rounded-xl border border-slate-800 text-xs">
+              <div className="flex bg-slate-900 p-0.5 rounded-xl border border-slate-800 text-xs shrink-0">
                 <button
                   onClick={() => setViewMode('office')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  title="War Room Board"
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg font-medium transition-all ${
                     viewMode === 'office'
                       ? 'bg-indigo-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
@@ -827,7 +867,8 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => setViewMode('cinematic')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  title="Arena"
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg font-medium transition-all ${
                     viewMode === 'cinematic'
                       ? 'bg-indigo-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
@@ -837,7 +878,8 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => setViewMode('feed')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  title="Chat & Feed"
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg font-medium transition-all ${
                     viewMode === 'feed'
                       ? 'bg-indigo-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
@@ -858,7 +900,7 @@ export default function App() {
                 }
               }}
               title={voiceEnabled ? 'Voice enabled' : 'Voice muted'}
-              className={`p-2 rounded-xl border text-xs font-medium transition-all ${
+              className={`p-1.5 sm:p-2 rounded-xl border text-xs font-medium transition-all shrink-0 ${
                 voiceEnabled
                   ? 'bg-indigo-600/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-slate-900 border-slate-800 text-slate-400'
@@ -870,19 +912,20 @@ export default function App() {
             {/* New Project Button */}
             <button
               onClick={handleNewProject}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-medium transition-all"
+              title="New Project"
+              className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-medium transition-all shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5 text-indigo-400" />
               <span className="hidden sm:inline">New</span>
             </button>
 
             {/* Language Selector */}
-            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl px-2 py-1 text-xs">
-              <Globe className="w-3.5 h-3.5 text-indigo-400" />
+            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl px-1.5 sm:px-2 py-1 text-xs shrink-0">
+              <Globe className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
               <select
                 value={language}
                 onChange={(e) => handleLanguageChange(e.target.value as Language)}
-                className="bg-transparent text-slate-200 focus:outline-none cursor-pointer text-xs"
+                className="bg-transparent text-slate-200 focus:outline-none cursor-pointer text-xs max-w-[74px]"
               >
                 <option value="en" className="bg-slate-900 text-white">EN</option>
                 <option value="ml" className="bg-slate-900 text-white">മലയാളം</option>
@@ -894,7 +937,7 @@ export default function App() {
             {finalOutput && (
               <button
                 onClick={() => setIsFinalOutputModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300 text-xs font-semibold hover:bg-indigo-600/30 transition-all animate-pulse"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300 text-xs font-semibold hover:bg-indigo-600/30 transition-all animate-pulse shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Live Preview</span>
               </button>
@@ -951,7 +994,12 @@ export default function App() {
             onStopAndBuild={handleStopAndBuild}
             onCancel={handleCancel}
             userPrompt={prompt}
-            selectedCategory={selectedCategory}
+            selectedCategory={selectedCategory === 'General' ? topicRouting.categoryName : selectedCategory}
+            primaryDepartment={topicRouting.department}
+            outputMode={outputMode}
+            liveCodeOutput={finalOutput || liveDraftOutput}
+            hasFinalOutput={!!finalOutput}
+            onOpenLivePreview={() => setIsFinalOutputModalOpen(true)}
             elapsedSeconds={elapsedSeconds}
             maxCapSeconds={effectiveCapSeconds}
             complexityLabel={detectedConfig.badge}

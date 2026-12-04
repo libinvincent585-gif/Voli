@@ -407,10 +407,12 @@ window.addEventListener('error', function(e) { console.warn('Voli Live Preview G
 
   const combinedJs = [extraJsPayload, checked.js].filter(Boolean).join('\n\n');
   if (combinedJs) {
+    const domReadyShim = `(function(){var o=document.addEventListener.bind(document);document.addEventListener=function(t,f,c){if(t==='DOMContentLoaded'&&document.readyState!=='loading'&&typeof f==='function'){setTimeout(f,0);return;}return o(t,f,c);};})();\n`;
+    const wrappedJs = `${domReadyShim}${combinedJs}`;
     if (combined.includes('</body>')) {
-      combined = combined.replace('</body>', `<script>${combinedJs}</script></body>`);
+      combined = combined.replace('</body>', `<script>${wrappedJs}</script></body>`);
     } else {
-      combined += `<script>${combinedJs}</script>`;
+      combined += `<script>${wrappedJs}</script>`;
     }
   }
 

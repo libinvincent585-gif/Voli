@@ -54,8 +54,8 @@ export const OfficeStageView: React.FC<OfficeStageViewProps> = ({
   hasFinalOutput = false,
   onOpenLivePreview,
   elapsedSeconds = 0,
-  maxCapSeconds = 75,
-  complexityLabel = 'Round-Table Sprint (~1 min)',
+  maxCapSeconds = 30,
+  complexityLabel = 'Fast Round-Table (~8 sec)',
   t,
 }) => {
   const [boardLayout, setBoardLayout] = useState<'roundtable' | 'clusters' | 'grid'>('roundtable');
@@ -83,71 +83,60 @@ export const OfficeStageView: React.FC<OfficeStageViewProps> = ({
     0,
     roundTableSeats.findIndex((a) => a.id === activeAgent?.id)
   );
-  const progressPercent = Math.min(100, Math.round((history.length / Math.max(10, 1)) * 100));
+  const progressPercent = hasFinalOutput ? 100 : Math.min(100, Math.round((history.length / 3) * 100));
 
-  // Build progressive live code & preview right below the Round Table
+  // Build stable starter preview below Round Table (never depends on elapsedSeconds/history ticks so iframe never flickers!)
   const safePromptShort = (userPrompt || 'Interactive Web Application').slice(0, 80);
   const progressiveWebsiteFallback = useMemo(() => {
-    const turnCount = history.length;
-    const latestNote = (latestMessage?.content || `Designing layout and interactive components for "${safePromptShort}"...`).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const activeAuthor = activeAgent?.name || 'Aria Vance';
-    const activeRole = activeAgent?.role || 'System Architect';
+    const safeTitleEsc = safePromptShort.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeCatEsc = (selectedCategory || 'App Building').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `\`\`\`html:index.html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${safePromptShort}</title>
+  <title>${safeTitleEsc}</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen p-4 sm:p-6 font-sans">
-  <div class="max-w-4xl mx-auto space-y-5">
-    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+  <div class="max-w-3xl mx-auto space-y-4">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-3">
       <div>
-        <span class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">${selectedCategory} · Live Coding Stage</span>
-        <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">${safePromptShort}</h1>
+        <span class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">${safeCatEsc} · Instant Interactive Shell</span>
+        <h1 class="text-lg sm:text-xl font-extrabold text-white mt-0.5">${safeTitleEsc}</h1>
       </div>
-      <span class="px-3 py-1 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-semibold">
-        Turn ${turnCount} Live
-      </span>
+      <span id="statusPill" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">Ready</span>
     </header>
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-        <div class="text-xs text-slate-400">Active Builder</div>
-        <div class="text-sm font-bold text-white mt-1">${activeAuthor}</div>
-        <div class="text-[11px] text-indigo-300">${activeRole}</div>
-      </div>
-      <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 sm:col-span-2">
-        <div class="text-xs text-slate-400">Currently Building Module</div>
-        <p class="text-xs text-slate-200 mt-1 leading-relaxed">${latestNote.slice(0, 180)}</p>
-      </div>
-    </section>
-    <main class="p-5 rounded-2xl bg-slate-900/90 border border-indigo-500/30 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-bold text-white">Interactive Components Compiling Live</h2>
-        <span class="text-xs text-emerald-400 font-mono">Ready in ~${remainingSeconds}s</span>
-      </div>
-      <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-        <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all" style="width:${Math.max(15, progressPercent)}%"></div>
+    <main class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+      <p class="text-xs text-slate-300">Round-Table specialists are finalizing your full multi-file code. Test quick interactive actions below:</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="quickTestBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Run Quick Action</button>
+        <span id="quickCount" class="text-xs font-mono text-emerald-300">Actions: 0</span>
       </div>
     </main>
   </div>
+  <script src="script.js"></script>
 </body>
 </html>
 \`\`\`
 
 \`\`\`css:styles.css
-/* Live Stylesheet for ${safePromptShort} */
-body { background: #020617; color: #f8fafc; }
-.card-glow { box-shadow: 0 10px 30px rgba(79, 70, 229, 0.18); }
+body { background: #020617; color: #f8fafc; margin: 0; }
 \`\`\`
 
 \`\`\`javascript:script.js
-// Live Interactive Controller (${selectedCategory})
-console.log("Round-table builders active:", ${roundTableSeats.length});
+var btn = document.getElementById('quickTestBtn');
+var cnt = document.getElementById('quickCount');
+var hits = 0;
+if (btn && cnt) {
+  btn.addEventListener('click', function () {
+    hits += 1;
+    cnt.textContent = 'Actions: ' + hits;
+  });
+}
 \`\`\``;
-  }, [safePromptShort, selectedCategory, history.length, latestMessage?.content, activeAgent?.name, activeAgent?.role, remainingSeconds, progressPercent, roundTableSeats.length]);
+  }, [safePromptShort, selectedCategory, hasFinalOutput, history.length]);
 
   const effectiveLiveOutput = liveCodeOutput || (outputMode === 'website' ? progressiveWebsiteFallback : '');
 
@@ -532,7 +521,7 @@ console.log("Round-table builders active:", ${roundTableSeats.length});
                         </button>
                       ))}
                       <span className="ml-auto text-[10px] font-mono text-emerald-400 whitespace-nowrap">
-                        {liveCodeOutput ? '● Live Synced Code' : '● Drafting Code...'}
+                        {liveCodeOutput ? '● Playable Multi-File Ready' : '● Fast Starter Ready'}
                       </span>
                     </div>
                     <pre className="flex-1 p-3.5 text-[11px] font-mono text-emerald-300 overflow-auto max-h-[340px] leading-relaxed whitespace-pre-wrap break-words">
@@ -547,8 +536,8 @@ console.log("Round-table builders active:", ${roundTableSeats.length});
                       <span className="font-semibold flex items-center gap-1.5">
                         <Eye className="w-3.5 h-3.5 text-emerald-400" /> Interactive Live App Preview
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {liveCodeOutput ? 'Compiled Live' : 'Building...'}
+                      <span className="text-[10px] text-emerald-400 font-mono">
+                        {liveCodeOutput ? 'Playable Live' : 'Ready'}
                       </span>
                     </div>
                     <iframe

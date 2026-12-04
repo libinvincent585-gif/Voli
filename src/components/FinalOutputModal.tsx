@@ -289,6 +289,13 @@ export const FinalOutputModal: React.FC<FinalOutputModalProps> = ({
     }
   }, [currentOutput, currentMode, currentPrompt, selectedDesignIdx]);
 
+  const buildFallbackSceneSvg = (scene?: SceneItem) => {
+    const title = (scene?.title || 'Story Scene').replace(/[<>&"]/g, '');
+    const caption = (scene?.caption || '').slice(0, 72).replace(/[<>&"]/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="50%" stop-color="#0f172a"/><stop offset="100%" stop-color="#311042"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g)"/><circle cx="640" cy="300" r="180" fill="#6366f1" fill-opacity="0.18"/><text x="640" y="330" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="38" font-weight="700">${title}</text><text x="640" y="390" text-anchor="middle" fill="#a5b4fc" font-family="sans-serif" font-size="22">${caption}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  };
+
   const speakText = (text: string, onEnd?: () => void) => {
     if (!('speechSynthesis' in window) || !voiceoverActive) {
       if (onEnd) onEnd();
@@ -1087,7 +1094,14 @@ export const FinalOutputModal: React.FC<FinalOutputModalProps> = ({
                     key={activeSceneImgUrl}
                     src={activeSceneImgUrl}
                     alt={activeScene?.title}
-                    className="w-full h-full object-cover animate-ken-burns transition-opacity duration-1000 opacity-90"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = buildFallbackSceneSvg(activeScene);
+                      }
+                    }}
+                    className="w-full h-full object-cover animate-ken-burns transition-opacity duration-700 opacity-90"
                   />
                 ) : (
                   <div className="text-slate-500 text-xs">Generating Scene Render...</div>
@@ -1111,7 +1125,12 @@ export const FinalOutputModal: React.FC<FinalOutputModalProps> = ({
               <div className="max-w-4xl mx-auto w-full pt-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setIsPlayingStory(!isPlayingStory)}
+                    onClick={() => {
+                      if (!isPlayingStory && 'speechSynthesis' in window) {
+                        window.speechSynthesis.resume?.();
+                      }
+                      setIsPlayingStory(!isPlayingStory);
+                    }}
                     title={isPlayingStory ? 'Pause playback' : 'Play video & voiceover'}
                     className="p-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white shadow-lg transition-all"
                   >

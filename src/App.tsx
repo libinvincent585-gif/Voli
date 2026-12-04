@@ -43,6 +43,7 @@ export default function App() {
   const [outputMode, setOutputMode] = useState<OutputMode>('website');
   const [selectedCategory, setSelectedCategory] = useState<string>('General');
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('voli_gemini_api_key') || '');
+  const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export default function App() {
 
   // Adaptive Complexity & Timing
   const [complexityMode, setComplexityMode] = useState<ComplexityMode>('auto');
-  const [maxCapSeconds, setMaxCapSeconds] = useState<number>(75);
+  const [maxCapSeconds, setMaxCapSeconds] = useState<number>(30);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
   const [isRunning, setIsRunning] = useState(false);
@@ -129,6 +130,20 @@ export default function App() {
       }
     });
     return () => unsub();
+  }, []);
+
+  // Check if backend / Vercel runtime has GEMINI_API_KEY configured
+  useEffect(() => {
+    fetch('/api/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (typeof d?.serverKeyConfigured === 'boolean') {
+          setServerKeyConfigured(d.serverKeyConfigured);
+        }
+      })
+      .catch(() => {
+        /* ignore offline status probe */
+      });
   }, []);
 
   const handleGoogleLogin = async () => {
@@ -463,8 +478,11 @@ export default function App() {
     }
     outputModeRef.current = resolvedMode;
 
-    const resolvedCategory =
-      !selectedCategory || selectedCategory === 'General' ? routed.categoryName : selectedCategory;
+    const shouldOverrideCategory =
+      !selectedCategory ||
+      selectedCategory === 'General' ||
+      (!strictWeb && selectedCategory === 'App & Website Building');
+    const resolvedCategory = shouldOverrideCategory ? routed.categoryName : selectedCategory;
     if (resolvedCategory !== selectedCategory) {
       setSelectedCategory(resolvedCategory);
     }
@@ -495,7 +513,7 @@ export default function App() {
       return;
     }
 
-    // Kick off non-blocking background starter draft so Live Code & Preview streams right beneath the Round Table!
+    // Instant zero-wait starter draft so Live Code & Preview is immediately playable beneath the Round Table!
     void fetch('/api/final-output', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -506,6 +524,7 @@ export default function App() {
         outputMode: resolvedMode,
         selectedCategory: resolvedCategory,
         language,
+        fastStarter: true,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -555,18 +574,26 @@ export default function App() {
       const candidateMode = explicitMode || outputModeRef.current;
       const mode: OutputMode = isStrictWebsiteBuildIntent(prompt) ? 'website' : candidateMode;
       outputModeRef.current = mode;
-      const res = await fetch('/api/final-output', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userPrompt: prompt,
-          history: historyRef.current,
-          userApiKey: apiKey,
-          outputMode: mode,
-          selectedCategory: selectedCategoryRef.current,
-          language,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 18000);
+      let res: Response;
+      try {
+        res = await fetch('/api/final-output', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            userPrompt: prompt,
+            history: historyRef.current,
+            userApiKey: apiKey,
+            outputMode: mode,
+            selectedCategory: selectedCategoryRef.current,
+            language,
+          }),
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to compile final output');
@@ -814,12 +841,18 @@ export default function App() {
               </button>
             )}
 
-            {/* Google Account & Gemini API Key Auto-Activation Button */}
+            {/* Google Account & Live Gemini API Status Button */}
             <button
               onClick={() => setIsApiKeyModalOpen(true)}
-              title={user ? `Signed in as ${user.email}` : 'Sign in with Google & Set Gemini API Key'}
+              title={
+                user
+                  ? `Signed in as ${user.email}`
+                  : serverKeyConfigured
+                  ? 'Live Gemini Server Key Active'
+                  : 'Sign in with Google & Set Gemini API Key'
+              }
               className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all shrink-0 ${
-                apiKey || user
+                apiKey || serverKeyConfigured || user
                   ? 'bg-emerald-600/15 border-emerald-500/30 text-emerald-300'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
               }`}
@@ -831,9 +864,13 @@ export default function App() {
               )}
               <span className="hidden md:inline whitespace-nowrap">
                 {user
-                  ? `${(user.displayName || user.email || 'User').split(' ')[0]} · ${apiKey ? 'Key Active' : 'No Key'}`
+                  ? `${(user.displayName || user.email || 'User').split(' ')[0]} · ${
+                      apiKey ? 'Key Active' : serverKeyConfigured ? 'Live AI Active' : 'Add Key'
+                    }`
                   : apiKey
                   ? 'API Key Active'
+                  : serverKeyConfigured
+                  ? 'Live AI Active'
                   : 'Sign In / API Key'}
               </span>
             </button>
@@ -1081,6 +1118,7 @@ export default function App() {
         isOpen={isApiKeyModalOpen}
         onClose={() => setIsApiKeyModalOpen(false)}
         apiKey={apiKey}
+        serverKeyConfigured={serverKeyConfigured}
         onSave={handleSaveApiKey}
         user={user}
         onGoogleLogin={handleGoogleLogin}

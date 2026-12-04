@@ -364,7 +364,7 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                   }`}
                 >
                   <div className="font-bold flex items-center gap-1">⚡ Auto Adaptive</div>
-                  <div className="text-[10px] text-slate-400 truncate">~1 min build · Fast Q&A</div>
+                  <div className="text-[10px] text-slate-400 truncate">~8 sec build · Instant play</div>
                 </button>
 
                 <button
@@ -376,8 +376,8 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                       : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1">🚀 Quick (Seconds)</div>
-                  <div className="text-[10px] text-slate-400 truncate">Crisp 10–25 sec response</div>
+                  <div className="font-bold flex items-center gap-1">🚀 Instant (~3 sec)</div>
+                  <div className="text-[10px] text-slate-400 truncate">Fastest direct output</div>
                 </button>
 
                 <button
@@ -389,8 +389,8 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                       : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1">⚡ Round-Table (~1 min)</div>
-                  <div className="text-[10px] text-slate-400 truncate">10–25 experts + Live Code</div>
+                  <div className="font-bold flex items-center gap-1">⚡ Round-Table (~8 sec)</div>
+                  <div className="text-[10px] text-slate-400 truncate">Instant playable preview</div>
                 </button>
 
                 <button
@@ -402,8 +402,8 @@ export const AgentFeed: React.FC<AgentFeedProps> = ({
                       : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1">🌌 Deep Panel (2–5 min)</div>
-                  <div className="text-[10px] text-slate-400 truncate">25-seat round table / 80 R&D</div>
+                  <div className="font-bold flex items-center gap-1">🌌 Deep Panel (~25 sec)</div>
+                  <div className="text-[10px] text-slate-400 truncate">6-turn specialist debate</div>
                 </button>
               </div>
 

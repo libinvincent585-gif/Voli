@@ -431,13 +431,28 @@ export function detectOutputMode(prompt: string, categoryId?: string): OutputMod
     p.includes('difference between') ||
     p.includes('is it possible') ||
     p.includes('സംശയം') ||
+    p.includes('എന്താണ്') ||
     p.includes('എന്തുകൊണ്ട്') ||
-    p.includes('എങ്ങനെ')
+    p.includes('എങ്ങനെ') ||
+    p.includes('പറയൂ') ||
+    p.includes('ഐഡിയ') ||
+    p.includes('വഴികൾ') ||
+    p.includes('കോമഡി') ||
+    p.includes('തമാശ') ||
+    p.includes('comedy') ||
+    p.includes('joke') ||
+    p.includes('skit') ||
+    p.includes('coding') ||
+    p.includes('കോഡിംഗ്') ||
+    p.includes('കണ്ടുപിടുത്ത')
   ) {
     return 'doubt';
   }
 
-  // 5. Default to plan_creative
+  // 5. Default to doubt/advisory for questions (with '?' or Malayalam query cues), otherwise plan_creative
+  if (p.includes('?') || /[\u0D00-\u0D7F]/.test(p)) {
+    return 'doubt';
+  }
   return 'plan_creative';
 }
 
@@ -554,7 +569,33 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 7. Business, Income, Shop & Startup Strategy
+  // 6. Comedy, Satire, Skits & Humor Entertainment
+  if (
+    p.includes('comedy') ||
+    p.includes('joke') ||
+    p.includes('funny') ||
+    p.includes('humor') ||
+    p.includes('standup') ||
+    p.includes('satire') ||
+    p.includes('skit') ||
+    p.includes('meme') ||
+    p.includes('parody') ||
+    p.includes('കോമഡി') ||
+    p.includes('തമാശ') ||
+    p.includes('ചിരി') ||
+    p.includes('സ്കിറ്റ്') ||
+    p.includes('പാരഡി') ||
+    p.includes('ഹ്യൂമർ')
+  ) {
+    return {
+      categoryName: 'Comedy & Creative',
+      categoryTab: 'Stories & Media',
+      department: 'Creative & Media',
+      outputMode: 'doubt',
+    };
+  }
+
+  // 7. Business, Income, Shop, Sales & Startup Strategy
   if (
     p.includes('business') ||
     p.includes('startup') ||
@@ -564,8 +605,17 @@ export function detectCategoryAndDepartment(
     p.includes('pricing') ||
     p.includes('pitch') ||
     p.includes('finance') ||
+    p.includes('marketing') ||
+    p.includes('sales') ||
+    p.includes('profit') ||
     p.includes('ബിസിനസ്') ||
-    p.includes('വരുമാനം')
+    p.includes('വരുമാനം') ||
+    p.includes('കച്ചവടം') ||
+    p.includes('കട') ||
+    p.includes('സ്റ്റാർട്ടപ്പ്') ||
+    p.includes('മാർക്കറ്റിംഗ്') ||
+    p.includes('വിൽപ്പന') ||
+    p.includes('ലാഭം')
   ) {
     return {
       categoryName: 'Business & Finance',
@@ -583,7 +633,10 @@ export function detectCategoryAndDepartment(
     p.includes('workout') ||
     p.includes('career') ||
     p.includes('privacy') ||
-    p.includes('etiquette')
+    p.includes('etiquette') ||
+    p.includes('ആരോഗ്യം') ||
+    p.includes('ഭക്ഷണം') ||
+    p.includes('ജോലി')
   ) {
     return {
       categoryName: 'Health, Social & Life',
@@ -593,7 +646,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 9. Market-First Inventions & R&D
+  // 9. Market-First Inventions & New Products
   if (
     p.includes('invent') ||
     p.includes('market-first') ||
@@ -603,7 +656,11 @@ export function detectCategoryAndDepartment(
     p.includes('cooling') ||
     p.includes('chiller') ||
     p.includes('dew') ||
-    p.includes('r&d')
+    p.includes('r&d') ||
+    p.includes('കണ്ടുപിടുത്ത') ||
+    p.includes('പ്രോഡക്റ്റ്') ||
+    p.includes('ഉൽപ്പന്നം') ||
+    p.includes('യന്ത്രം')
   ) {
     return {
       categoryName: 'Market-First Inventions',
@@ -613,8 +670,34 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // Fallback by outputMode when prompt is generic
-  if (currentMode === 'website') {
+  // 10. Technical & Coding Advisory (when not building a live UI website)
+  if (
+    p.includes('coding') ||
+    p.includes('programming') ||
+    p.includes('software') ||
+    p.includes('technical') ||
+    p.includes('debug') ||
+    p.includes('algorithm') ||
+    p.includes('database') ||
+    p.includes('api') ||
+    p.includes('cloud') ||
+    p.includes('python') ||
+    p.includes('react') ||
+    p.includes('കോഡിംഗ്') ||
+    p.includes('പ്രോഗ്രാമിംഗ്') ||
+    p.includes('ടെക്നിക്കൽ') ||
+    p.includes('സോഫ്റ്റ്‌വെയർ')
+  ) {
+    return {
+      categoryName: 'Tech & Coding Advisory',
+      categoryTab: 'Websites & Games',
+      department: 'Tech & Web Builders',
+      outputMode: 'doubt',
+    };
+  }
+
+  // Fallback: only choose website if explicit website build intent exists; never hijack questions into Website mode!
+  if (isStrictWebsiteBuildIntent(prompt)) {
     return {
       categoryName: 'App & Website Building',
       categoryTab: 'Websites & Games',
@@ -630,9 +713,9 @@ export function detectCategoryAndDepartment(
       outputMode: 'story_video',
     };
   }
-  if (currentMode === 'doubt') {
+  if (autoMode === 'doubt' || currentMode === 'doubt' || p.includes('?') || /[\u0D00-\u0D7F]/.test(p)) {
     return {
-      categoryName: 'First-Principles Answers',
+      categoryName: 'Expert Advisory Panel',
       categoryTab: 'School & Education',
       department: 'First-Principles Panel',
       outputMode: 'doubt',
@@ -643,7 +726,7 @@ export function detectCategoryAndDepartment(
     categoryName: 'Strategy & Execution Plan',
     categoryTab: 'Business & Finance',
     department: 'Strategy & Finance',
-    outputMode: currentMode || autoMode,
+    outputMode: autoMode || 'plan_creative',
   };
 }
 

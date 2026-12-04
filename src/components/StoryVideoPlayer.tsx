@@ -130,6 +130,13 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
     window.speechSynthesis.speak(utterance);
   };
 
+  const buildFallbackSceneDataUrl = (scene: SceneItem) => {
+    const safeTitle = (scene.title || 'Story Scene').replace(/[<>&"]/g, '');
+    const safeCap = (scene.caption || '').slice(0, 72).replace(/[<>&"]/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="50%" stop-color="#0f172a"/><stop offset="100%" stop-color="#311042"/></linearGradient></defs><rect width="1280" height="720" fill="url(#g)"/><circle cx="640" cy="300" r="180" fill="#6366f1" fill-opacity="0.18"/><text x="640" y="330" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="38" font-weight="700">${safeTitle}</text><text x="640" y="390" text-anchor="middle" fill="#a5b4fc" font-family="sans-serif" font-size="22">${safeCap}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  };
+
   // Playback timer & auto-advance
   useEffect(() => {
     let timer: any;
@@ -152,7 +159,7 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
     return () => {
       clearTimeout(timer);
     };
-  }, [isPlaying, currentSceneIdx, activeTab, voiceoverEnabled, selectedVoiceName, speechRate]);
+  }, [isPlaying, currentSceneIdx, activeTab, scenes, voiceoverEnabled, selectedVoiceName, speechRate]);
 
   const handleMicToggle = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -303,6 +310,7 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
                   setIsPlaying(false);
                   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 } else {
+                  if ('speechSynthesis' in window) window.speechSynthesis.resume?.();
                   setActiveTab('player');
                   setIsPlaying(true);
                 }
@@ -465,7 +473,14 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
                   key={activeSceneImageUrl}
                   src={activeSceneImageUrl}
                   alt={activeScene.title}
-                  className="w-full h-full object-cover animate-ken-burns transition-opacity duration-1000 opacity-90"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = buildFallbackSceneDataUrl(activeScene);
+                    }
+                  }}
+                  className="w-full h-full object-cover animate-ken-burns transition-opacity duration-700 opacity-90"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-slate-950/50" />
               </div>
@@ -516,7 +531,12 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
               <div className="relative z-30 max-w-4xl mx-auto w-full bg-slate-900/95 border border-slate-800 rounded-2xl p-3 sm:p-4 backdrop-blur-xl flex flex-wrap items-center justify-between gap-3 shadow-2xl">
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setIsPlaying(!isPlaying)}
+                    onClick={() => {
+                      if (!isPlaying && 'speechSynthesis' in window) {
+                        window.speechSynthesis.resume?.();
+                      }
+                      setIsPlaying(!isPlaying);
+                    }}
                     title={isPlaying ? "Pause playback" : "Play video & voiceover"}
                     className="p-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white transition-all shadow-lg shadow-purple-600/30"
                   >

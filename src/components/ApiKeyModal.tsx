@@ -6,6 +6,7 @@ interface ApiKeyModalProps {
   isOpen: boolean;
   onClose: () => void;
   apiKey: string;
+  serverKeyConfigured?: boolean;
   onSave: (key: string) => void;
   user: User | null;
   onGoogleLogin: () => Promise<void>;
@@ -18,6 +19,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   isOpen,
   onClose,
   apiKey,
+  serverKeyConfigured = false,
   onSave,
   user,
   onGoogleLogin,
@@ -136,10 +138,19 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
             />
           </div>
 
+          {serverKeyConfigured && (
+            <div className="text-xs text-emerald-300 bg-emerald-500/15 border border-emerald-500/35 rounded-xl p-3 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+              <span>
+                Server / Vercel Environment <strong>GEMINI_API_KEY</strong> is Live & Active. All ~80 experts run live AI automatically even without a personal key below.
+              </span>
+            </div>
+          )}
+
           <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
             <span>
-              Your API key stays private in your browser (bound to your signed-in Google account when logged in). If blank, Voli uses the default runtime or built-in simulation fallback.
+              Your personal API key stays private in your browser (bound to your signed-in Google account when logged in). If blank, Voli uses the live server environment key when configured.
             </span>
           </div>
 

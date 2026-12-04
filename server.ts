@@ -2,8 +2,16 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
+import {
+  GEMINI_ACTIVE_MODEL,
+  getServerStatus,
+  runAgentTurn,
+  resolveEffectiveLanguage,
+  generateDynamicFinalOutput,
+  withTimeout as sharedWithTimeout,
+} from "./src/server/voliEngine.ts";
 
 dotenv.config();
 
@@ -401,7 +409,8 @@ function generateSimulatedFinalOutput(
   currentCss?: string,
   currentJs?: string,
   editInstruction?: string,
-  selectedCategory: string = 'General'
+  selectedCategory: string = 'General',
+  history: any[] = []
 ): string {
   const safePrompt = typeof userPrompt === 'string' && userPrompt.trim() ? userPrompt.trim() : 'NextGen Studio App';
   const promptLower = safePrompt.toLowerCase();
@@ -484,8 +493,11 @@ window.VOLI_GAME_CONFIG = { title: "${cleanTitle}", speedMs: 120, gridSize: 18 }
 
 \`\`\`javascript:script.js
 // script.js - Complete Playable HTML5 Canvas Game
-document.addEventListener('DOMContentLoaded', () => {
+function initVoliGame() {
+  if (window.__voliGameInit) return;
+  window.__voliGameInit = true;
   const canvas = document.getElementById('gameCanvas');
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const scoreEl = document.getElementById('scoreVal');
   const bestEl = document.getElementById('bestVal');
@@ -587,6 +599,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   startBtn.addEventListener('click', resetGame);
+  canvas.addEventListener('click', () => {
+    if (!running) resetGame();
+  });
   pauseBtn.addEventListener('click', () => {
     if (!running) return;
     paused = !paused;
@@ -595,7 +610,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   draw();
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initVoliGame);
+} else {
+  initVoliGame();
+}
 \`\`\``;
     }
     
@@ -732,7 +752,9 @@ window.REELS_DATA = [
 \`\`\`
 
 \`\`\`javascript:script.js
-document.addEventListener('DOMContentLoaded', () => {
+function initVoliReels() {
+  if (window.__voliReelsInit) return;
+  window.__voliReelsInit = true;
   let reels = [...(window.REELS_DATA || [])];
   let activeCat = 'All';
   let currentIdx = 0;
@@ -812,7 +834,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   renderReel();
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initVoliReels);
+} else {
+  initVoliReels();
+}
 \`\`\``;
     }
 
@@ -1140,7 +1167,9 @@ window.VOLI_SEED_ITEMS = [
 
 \`\`\`javascript:script.js
 // script.js - Fully verified, complete, executable client-side JavaScript
-document.addEventListener('DOMContentLoaded', () => {
+function initVoliApplet() {
+  if (window.__voliAppletInit) return;
+  window.__voliAppletInit = true;
   // 1. Initial State Data
   let items = [
     { id: 1, title: 'Analyze requirements from first principles', done: true },
@@ -1361,7 +1390,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initial Render
   renderItems();
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initVoliApplet);
+} else {
+  initVoliApplet();
+}
 \`\`\``;
   }
 
@@ -1558,28 +1592,7 @@ This invention achieves complete heat reflection and sub-ambient cooling in rain
 - Ideal early adopters: Everyday commuters, outdoor workers, students, or households seeking zero-subscription, low-maintenance reliability.`;
     }
 
-    return `# Verified Knowledge, Suitability & Research Answer
-## Query: "${userPrompt}" [${selectedCategory}]
-*Synthesized by the Voli 80-Agent Council with Search Grounding*
-
----
-
-## 1. Direct Concise Answer & Suitability Verdict
-- **Suitability / Feasibility Verdict:** **Verified Sound & Practical** when core constraints and safety tolerances below are respected.
-- The direct answer to "${userPrompt}" is grounded in verified scientific, practical, and first-principles consensus. Observable mechanisms behave predictably when boundary conditions, material safety, and environmental limits are respected.
-
-## 2. Query Clarification & Common Misconceptions
-- **Terminology & Scope Check:** Query validated for practical accuracy.
-- **Common Misconception:** Many solutions fail because people chase complex gadgets instead of checking physical fundamentals (drainage, thermal gradients, structural tolerances, or cost-to-value balance).
-
-## 3. Step-by-Step First-Principles & Safety Breakdown
-1. **Core Mechanism:** Identify the primary driver governing the outcome and verify material/environmental compatibility.
-2. **Practical Implementation Steps:** Start with low-cost validation or small-scale testing before full commitment.
-3. **Safety & Edge Cases:** Account for heat, moisture, electrical/chemical limits, and long-term maintenance.
-
-## 4. Key Takeaways & Actionable Checklist
-- **Primary Finding:** Cross-checked across all 80 AI specialists.
-- **Next Step:** Follow the staged verification steps above and adapt inputs to your exact local conditions.`;
+    return generateDynamicFinalOutput(safePrompt, 'doubt', language, history, selectedCategory);
   }
 
   if (outputMode === 'story_video') {
@@ -1695,121 +1708,26 @@ ${userPrompt}. The world paused as the revelation unfolded. Every shadow gave wa
 2. **Use Auto-Play or Read Full Lesson:** Move briskly from letters to words and daily sentences with zero delay.`;
   }
 
-  // General Plan Creative (Covers School Science Fair Models, Market-First Product Plans, DIY Builds, Business & Lifestyle)
-  return `# Comprehensive A-to-Z Action Blueprint & Suitability Check
-## Project: ${userPrompt} [${selectedCategory}]
-
-## 1. Suitability & Feasibility Verification
-- **Overall Verdict:** **Suitable & Ready for Execution** using accessible, safe materials and staged milestones.
-- **Safety & Practicality Audit:** Materials, budget bounds, and technical steps verified to avoid unnecessary cost or hazard.
-
-## 2. Phased Execution Timetable
-| Phase | Timeline | Core Focus & Milestones | Expected Deliverables |
-|---|---|---|---|
-| Phase 1 | Step 1 (Days 1–4) | Requirements, Suitability Audit & Safe Material Prep | Verified parts/study list, baseline check, $0/low-cost setup |
-| Phase 2 | Step 2 (Days 5–12) | Core Assembly / Prototype / Draft Execution | Working model, layout, or core deliverable tested |
-| Phase 3 | Step 3 (Days 13–20) | Quality Testing, Troubleshooting & Refinement | Edge-case checks, safety review, performance polish |
-| Phase 4 | Step 4 (Days 21–30) | Final Rollout, Presentation & Maintenance | Ready-to-use final output & checklist |
-
-## 3. Step-by-Step Practical Guide
-- **Prepare Safe Inputs:** Gather verified materials, clean measurements, or study outlines before starting.
-- **Execute & Test Incrementally:** Validate each stage in small chunks so errors are caught early.
-- **Document & Maintain:** Record results, cost actuals, and next improvements clearly.
-
-## 4. Cost & Tooling Summary
-- Designed around accessible, safe, free or low-cost tools and durable locally sourced components for high real-world reliability.`;
+  // General Plan Creative: synthesize distinct topic ideas, practical situations, and step-by-step new ways
+  return generateDynamicFinalOutput(safePrompt, 'plan_creative', language, history, selectedCategory);
 }
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "10mb" }));
 
+  app.get("/api/status", (_req, res) => {
+    res.json(getServerStatus());
+  });
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, ...getServerStatus() });
+  });
+
   app.post("/api/agent-turn", async (req, res) => {
     try {
-      const { userPrompt, agent, history, userApiKey, userIntervention, language, outputMode, selectedCategory } = req.body || {};
-      const safePrompt = typeof userPrompt === 'string' ? userPrompt : '';
-      const resolvedMode = isServerStrictWebsiteBuildIntent(safePrompt) ? 'website' : (outputMode || 'plan_creative');
-      const apiKey = userApiKey || process.env.GEMINI_API_KEY;
-      const cat = selectedCategory || 'General';
-
-      if (!apiKey) {
-        if (resolvedMode !== 'language_class') {
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        const text = generateSimulatedAgentResponse(agent, safePrompt, history || [], language || 'en', resolvedMode, cat);
-        return res.json({ text, simulated: true });
-      }
-
-      try {
-        const ai = new GoogleGenAI({
-          apiKey,
-          httpOptions: {
-            headers: {
-              "User-Agent": "aistudio-build",
-            },
-          },
-        });
-
-        let langInstruction = "Respond in English.";
-        if (language === 'ml') langInstruction = "Respond primarily in Malayalam (മലയാളം) with technical English terms where appropriate.";
-        if (language === 'hi') langInstruction = "Respond primarily in Hindi (हिन्दी) with technical English terms where appropriate.";
-        if (language === 'kn') langInstruction = "Respond primarily in Kannada (ಕನ್ನಡ) with technical English terms where appropriate.";
-
-        const systemInstruction = "You are " + agent.name + ", a specialized AI agent in the Voli 80-Agent R&D Lab.\n" +
-          "Department: " + agent.department + "\n" +
-          "Role & Expertise: " + agent.role + "\n" +
-          "Selected Category: " + cat + "\n" +
-          "Current Output Mode Context: " + (outputMode || "plan_creative") + "\n" +
-          "You are part of an autonomous office group discussion of 40 to 80 elite AI experts collaborating end-to-end.\n" +
-          "Respond directly to the selected category and prompt with concrete, scientifically rigorous, practical contributions. Address or build upon earlier teammates' points cleanly.\n" +
-          "If building a website or browser game, actively participate in your stage: UI/UX design, semantic HTML/Tailwind styling, interactive JavaScript state, edge-case testing, or zero-error code review.\n" +
-          langInstruction;
-
-        const historyFormatted = history.map((h: any) => "[" + h.agentName + " (" + h.department + ")]: " + h.content).join("\n\n");
-        let promptContext = "Selected Category: " + cat + "\nUser's Request: \"" + userPrompt + "\"\n\n";
-        if (userIntervention) {
-          promptContext += "LATEST USER INTERVENTION: \"" + userIntervention + "\"\n\n";
-        }
-        promptContext += "Ongoing Discussion History:\n" + historyFormatted + "\n\nNow, speak as " + agent.name + " (" + agent.role + "). Provide your expert contribution to this collaborative session.";
-
-        const turnConfig: any = {
-          systemInstruction,
-        };
-        if (outputMode === 'doubt') {
-          turnConfig.tools = [{ googleSearch: {} }];
-        }
-
-        let response: any;
-        try {
-          response = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: promptContext,
-            config: turnConfig,
-          });
-        } catch (toolErr: any) {
-          if (turnConfig.tools && !(toolErr?.status === 429 || String(toolErr?.message || '').includes('429'))) {
-            response = await ai.models.generateContent({
-              model: "gemini-2.5-flash",
-              contents: promptContext,
-              config: { systemInstruction },
-            });
-          } else {
-            throw toolErr;
-          }
-        }
-
-        const text = response.text || "(Agent generated no response)";
-        res.json({ text, simulated: false });
-      } catch (geminiErr: any) {
-        const msg = String(geminiErr?.message || '');
-        if (userApiKey && (geminiErr?.status === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED'))) {
-          return res.status(429).json({ error: 'Gemini free-tier rate limit reached. Auto-cooling down before resuming...' });
-        }
-        console.warn("Gemini API call failed, falling back to built-in simulation engine:", msg);
-        await new Promise((r) => setTimeout(r, 350));
-        const text = generateSimulatedAgentResponse(agent, userPrompt, history, language, outputMode || 'plan_creative', cat);
-        res.json({ text, simulated: true });
-      }
+      const result = await runAgentTurn(req.body || {});
+      return res.status(result.status).json(result.body);
     } catch (error: any) {
       console.error("Error in /api/agent-turn:", error);
       res.status(500).json({ error: error.message || "Failed to generate agent turn" });
@@ -1818,19 +1736,18 @@ async function startServer() {
 
   app.post("/api/final-output", async (req, res) => {
     try {
-      const { userPrompt, history, userApiKey, outputMode, selectedCategory, language, currentHtml, currentCss, currentJs, editInstruction } = req.body || {};
+      const { userPrompt, history, userApiKey, outputMode, selectedCategory, language, currentHtml, currentCss, currentJs, editInstruction, fastStarter } = req.body || {};
       const safePrompt = typeof userPrompt === 'string' ? userPrompt : '';
-      const apiKey = userApiKey || process.env.GEMINI_API_KEY;
+      const envKey = process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? process.env.GEMINI_API_KEY : '';
+      const apiKey = (userApiKey || '').trim() || envKey;
       const mode = isServerStrictWebsiteBuildIntent(safePrompt) ? 'website' : (outputMode || 'plan_creative');
+      const effectiveLang = resolveEffectiveLanguage(safePrompt, language || 'en');
       const cat = selectedCategory || 'General';
 
-      if (!apiKey) {
-        if (mode !== 'language_class') {
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        const rawSynthesis = generateSimulatedFinalOutput(safePrompt, mode, language || 'en', currentHtml, currentCss, currentJs, editInstruction, cat);
-        const finalSynthesis = autoCheckAndFixServerOutput(rawSynthesis, mode, safePrompt, language || 'en', cat);
-        return res.json({ text: finalSynthesis, simulated: true });
+      if (fastStarter || !apiKey) {
+        const rawSynthesis = generateSimulatedFinalOutput(safePrompt, mode, effectiveLang, currentHtml, currentCss, currentJs, editInstruction, cat, history || []);
+        const finalSynthesis = autoCheckAndFixServerOutput(rawSynthesis, mode, safePrompt, effectiveLang, cat);
+        return res.json({ text: finalSynthesis, simulated: true, fastStarter: Boolean(fastStarter) });
       }
 
       try {
@@ -1843,10 +1760,10 @@ async function startServer() {
           },
         });
 
-        let langInstruction = "Respond in English.";
-        if (language === 'ml') langInstruction = "Provide the output primarily in Malayalam (മലയാളം) with English technical terms.";
-        if (language === 'hi') langInstruction = "Provide the output primarily in Hindi (हिन्दी) with English technical terms.";
-        if (language === 'kn') langInstruction = "Provide the output primarily in Kannada (ಕನ್ನಡ) with English technical terms.";
+        let langInstruction = "Respond strictly in natural, fluent English.";
+        if (effectiveLang === 'ml') langInstruction = "CRITICAL LANGUAGE RULE: Write the entire response strictly in clear, natural, rich Malayalam (മലയാളം) using everyday words (use English terms in brackets only if technical clarity helps). Never output generic canned English text.";
+        if (effectiveLang === 'hi') langInstruction = "Provide the output strictly in natural, fluent Hindi (हिन्दी).";
+        if (effectiveLang === 'kn') langInstruction = "Provide the output strictly in natural, fluent Kannada (ಕನ್ನಡ).";
 
         let modeInstruction = "";
         if (mode === 'website') {
@@ -1856,65 +1773,45 @@ async function startServer() {
             (editInstruction && currentHtml
               ? `THIS IS A STEP-BY-STEP INCREMENTAL EDIT! Preserve all working features of the existing code and apply ONLY the requested update: "${editInstruction}".\nExisting HTML:\n${currentHtml.slice(0, 5000)}\nExisting CSS:\n${(currentCss || '').slice(0, 1500)}\nExisting JS:\n${(currentJs || '').slice(0, 3000)}\n`
               : "") +
-            "You MUST deliver a clean MULTI-FILE project (NOT one giant monolithic HTML file!) with ZERO broken placeholders, NO 'Lorem ipsum', NO truncated comments ('// rest of code here'), and NO dummy alert() placeholders.\n" +
-            "Ensure all buttons, tabs, forms, and interactive controls actually WORK client-side via JavaScript with full state updates.\n" +
+            "Deliver a clean MULTI-FILE project with ZERO placeholders, NO 'Lorem ipsum', NO truncated comments, and NO dummy alert() stubs.\n" +
             "Format the output strictly with separate named code blocks:\n" +
-            "1. ```html:index.html ... ``` (Complete modern HTML5 with Tailwind CSS CDN, header, hero, interactive applet/platform/game/widget, working controls, modal, footer, referencing <link rel=\"stylesheet\" href=\"styles.css\"> and <script src=\"data.js\"></script> + <script src=\"script.js\"></script>)\n" +
-            "2. ```css:styles.css ... ``` (Clean custom styling, typography & animations)\n" +
-            "3. ```javascript:data.js ... ``` (Structured sample data/records/assets array attached cleanly for script.js)\n" +
-            "4. ```javascript:script.js ... ``` (Full client-side reactive JavaScript with real event listeners, DOM manipulation, form validation, and state reset)\n" +
-            "5. Optional ```json:media-assets.json ... ``` (Pollinations visual asset URLs if needed)\n" +
-            "Ensure the combined files execute immediately in the Live Preview iframe.";
+            "1. ```html:index.html ... ```\n" +
+            "2. ```css:styles.css ... ```\n" +
+            "3. ```javascript:data.js ... ```\n" +
+            "4. ```javascript:script.js ... ``` (initialize immediately whether DOMContentLoaded already fired or not!)";
         } else if (mode === 'language_class') {
-          modeInstruction = "CRITICAL REQUIREMENT FOR START-TO-FINISH ALPHABET-TO-ADVANCED LANGUAGE CLASS MODE:\n" +
+          modeInstruction = "CRITICAL REQUIREMENT FOR START-TO-FINISH LANGUAGE CLASS MODE:\n" +
             "Selected Category: " + cat + "\n" +
-            "Teach systematically from Step 1 to the end: Alphabets/Letters FIRST (e.g. A, B, C, D... for English; അ, ആ, ഇ, ഈ... and ക, ഖ... for Malayalam; അ/அ/अ/ಅ for Indian languages) -> Sounds & Combinations -> First Words -> Sentences -> Everyday Usage.\n" +
-            "Start with 5–6 interactive [LESSON_CARD] blocks strictly formatted as:\n" +
-            "[LESSON_CARD 1: Step 1 — Alphabets / Letters Title]\n" +
-            "[LETTERS: A:ay:Apple, B:bee:Ball, C:see:Cat] (include clickable letter/word tiles whenever teaching letters, vowels, consonants, or core words!)\n" +
-            "[PHRASE: Target letters, words, or sentence to read aloud]\n" +
-            "[PRONUNCIATION: Easy phonetic guide]\n" +
-            "[MEANING: Clear meaning in simple words]\n" +
-            "[EXAMPLE: Everyday usage sentence]\n" +
-            "[LANG: BCP-47 speech code e.g. en-US or ml-IN or hi-IN or kn-IN or ta-IN or es-ES or fr-FR or ja-JP or ar-SA]\n\n" +
-            "Followed by concise usage rules and speaking drills.";
+            "Start with 5–6 interactive [LESSON_CARD] blocks ([LESSON_CARD 1: ...], [LETTERS: ...], [PHRASE: ...], [PRONUNCIATION: ...], [MEANING: ...], [EXAMPLE: ...], [LANG: ...]) followed by clear speaking drills.";
         } else if (mode === 'doubt') {
-          modeInstruction = "CRITICAL REQUIREMENT FOR A-TO-Z KNOWLEDGE, EDUCATION, SUITABILITY & MARKET-FIRST INVENTIONS:\n" +
+          modeInstruction = "CRITICAL REQUIREMENT FOR NON-REPETITIVE TOPIC SYNTHESIS (Business, Comedy, Invention, Tech, School, Life, etc.):\n" +
             "Selected Category: " + cat + "\n" +
-            "Structure the response cleanly with:\n" +
-            "1. Direct Concise Answer & Suitability / Feasibility Verification Verdict (explicitly verify whether the place, plot, idea, material, crop, or topic is Suitable / Conditional / Needs Caution, and why)\n" +
-            "2. Query Clarification & Common Misconceptions\n" +
-            "3. Step-by-Step Practical / Scientific / Educational Breakdown (for Market-First Inventions: safe non-toxic & non-penetrating material combinations, prototype build & test plan, and market viability; for School & Education: simple step-by-step teaching with worked examples & exam traps; for House/Land/Agri: site drainage, soil/title/safety checks)\n" +
-            "4. Key Takeaways & Actionable Verification Checklist\n" +
-            "Do NOT include software code or GitHub instructions.";
+            "NEVER write generic boilerplate templates! Directly address the EXACT question above with:\n" +
+            "1. **കൃത്യമായ ഉത്തരവും മുഖ്യ ആശയവും / Direct Topic Insight**\n" +
+            "2. **വ്യത്യസ്ത വിദഗ്ധരുടെ പുതിയ ആശയങ്ങൾ / Distinct Ideas from Multiple Specialists** (preserve EVERY specialist's unique non-overlapping idea without repeating the same point twice)\n" +
+            "3. **യഥാർത്ഥ പ്രായോഗിക സിറ്റുവേഷനുകൾ / Real-World Practical Situations** (concrete scenes, customer/user situations, or examples)\n" +
+            "4. **എങ്ങനെ ചെയ്യാം — പുതിയ പ്രായോഗിക വഴികൾ / New Ways & Step-by-Step How-To Guide**\n" +
+            "Do NOT include coding tutorials unless the question explicitly asks about coding/tech.";
         } else if (mode === 'story_video') {
           modeInstruction = "CRITICAL REQUIREMENT FOR STORY & VIDEO MODE:\n" +
             "Selected Category: " + cat + "\n" +
-            "The 80 agents have broken down the story, conducted a screen test, and engineered the voiceover.\n" +
-            "Structure the response with 3 vivid scenes strictly formatted as:\n" +
-            "[SCENE 1: Title]\n" +
-            "[IMAGE_PROMPT: Detailed visual image prompt suitable for photorealistic 8k AI image generation]\n" +
-            "[SCREEN_TEST: Camera angle, lens, lighting mood, and recommended duration in seconds e.g. 6.0s]\n" +
-            "[CAPTION: Short 1-sentence subtitle caption]\n" +
-            "[VOICEOVER: Spoken voiceover line to be read aloud via browser speech synthesis]\n\n" +
-            "[SCENE 2: ...]\n\n" +
-            "[SCENE 3: ...]\n\n" +
-            "Followed by '## Full Narrative Script' and '## Screen Test & Director Notes'.";
+            "Structure with 3 vivid scenes ([SCENE 1..3], [IMAGE_PROMPT:], [SCREEN_TEST:], [CAPTION:], [VOICEOVER:]) followed by '## Full Narrative Script'.";
         } else {
-          modeInstruction = "CRITICAL REQUIREMENT FOR A-TO-Z PLAN, SCHOOL FAIR, DIY & INVENTION BLUEPRINT MODE:\n" +
+          modeInstruction = "CRITICAL REQUIREMENT FOR TOPIC-SPECIFIC IDEAS & EXECUTION GUIDE (Business, Comedy, Inventions, Plans):\n" +
             "Selected Category: " + cat + "\n" +
-            "Structure the output as a practical Action Blueprint starting with a Suitability & Feasibility Verification Verdict, followed by Safe Materials/Tools List, Phased Execution Table, Step-by-Step Instructions, Cost/Budget Breakdown, and Safety/Quality Checklist.";
+            "Synthesize distinct non-repeating ideas from all contributing specialists, concrete real-world practical situations, innovative low-cost ways to execute ('എങ്ങനെ ചെയ്യാം'), and a step-by-step action roadmap tailored 100% to this exact prompt.";
         }
 
-        const systemInstruction = "You are the Executive Team Lead and Master Synthesizer of the Voli 80-Agent A-to-Z Studio.\n" +
-          "Your job is to synthesize all discussions, designs, code blocks, bug tests, suitability checks, and expert insights from the 80 agents into a definitive, pristine CONFIRMED OUTPUT matching Selected Category: " + cat + ".\n" +
+        const systemInstruction = "You are the Executive Synthesizer of the Voli 80-Agent Studio.\n" +
+          "Combine the specialists' unique angles cleanly without EVER repeating the same point or using generic templates.\n" +
           modeInstruction + "\n" + langInstruction;
 
-        const historyFormatted = (history || []).map((h: any) => "[" + h.agentName + " (" + h.department + ")]: " + h.content).join("\n\n");
-        const promptContext = "Selected Category: " + cat + "\nUser's Request: \"" + userPrompt + "\"\n\nFull Collaborative Discussion & Debate History:\n" + historyFormatted + "\n\nSynthesize this into the final CONFIRMED OUTPUT deliverable now.";
+        const historyFormatted = (history || []).map((h: any) => "[" + h.agentName + " (" + h.role + ")]: " + h.content).join("\n\n");
+        const promptContext = "Category: " + cat + "\nUser Question / Request: \"" + safePrompt + "\"\n\nSpecialist Contributions:\n" + historyFormatted + "\n\nSynthesize a fresh, rich, non-repetitive final answer directly tailored to this exact topic:";
 
         const synthConfig: any = {
           systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         };
         if (mode === 'doubt') {
           synthConfig.tools = [{ googleSearch: {} }];
@@ -1922,24 +1819,37 @@ async function startServer() {
 
         let response: any;
         try {
-          response = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: promptContext,
-            config: synthConfig,
-          });
+          response = await sharedWithTimeout(
+            ai.models.generateContent({
+              model: GEMINI_ACTIVE_MODEL,
+              contents: promptContext,
+              config: synthConfig,
+            }),
+            15000,
+            'final-output'
+          );
         } catch (toolErr: any) {
           if (synthConfig.tools && !(toolErr?.status === 429 || String(toolErr?.message || '').includes('429'))) {
-            response = await ai.models.generateContent({
-              model: "gemini-2.5-flash",
-              contents: promptContext,
-              config: { systemInstruction },
-            });
+            response = await sharedWithTimeout(
+              ai.models.generateContent({
+                model: GEMINI_ACTIVE_MODEL,
+                contents: promptContext,
+                config: {
+                  systemInstruction,
+                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                },
+              }),
+              10000,
+              'final-output-retry'
+            );
           } else {
             throw toolErr;
           }
         }
 
-        let rawText = response.text || "(Synthesis generated no output)";
+        let rawText = (response.text || "").trim();
+        if (!rawText) throw new Error("Empty synthesis output");
+
         const chunks = response?.candidates?.[0]?.groundingMetadata?.groundingChunks;
         if (Array.isArray(chunks) && chunks.length > 0) {
           const webSources = chunks
@@ -1948,24 +1858,21 @@ async function startServer() {
             .slice(0, 6)
             .map((w: any) => `- [${w.title || w.uri}](${w.uri})`);
           if (webSources.length > 0) {
-            rawText += `\n\n---\n### Verified Google Search Sources\n${webSources.join('\n')}`;
+            rawText += `\n\n---\n### Verified Sources\n${webSources.join('\n')}`;
           }
         }
 
-        const text = autoCheckAndFixServerOutput(rawText, mode, safePrompt, language || 'en', cat);
-        res.json({ text, simulated: false });
+        const text = autoCheckAndFixServerOutput(rawText, mode, safePrompt, effectiveLang, cat);
+        res.json({ text, simulated: false, model: GEMINI_ACTIVE_MODEL });
       } catch (geminiErr: any) {
         const msg = String(geminiErr?.message || '');
-        if (userApiKey && (geminiErr?.status === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED'))) {
-          return res.status(429).json({ error: 'Gemini free-tier rate limit reached. Auto-cooling down before resuming...' });
+        if (geminiErr?.status === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+          return res.status(429).json({ error: 'Gemini rate limit reached. Auto-cooling down before resuming...' });
         }
-        console.warn("Gemini API synthesis failed, falling back to built-in simulation:", msg);
-        if (mode !== 'language_class') {
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        const rawSynthesis = generateSimulatedFinalOutput(safePrompt, mode, language || 'en', currentHtml, currentCss, currentJs, editInstruction, cat);
-        const finalSynthesis = autoCheckAndFixServerOutput(rawSynthesis, mode, safePrompt, language || 'en', cat);
-        res.json({ text: finalSynthesis, simulated: true });
+        console.warn("Gemini API synthesis failed/timed out, using topic-dynamic fallback:", msg);
+        const rawSynthesis = generateSimulatedFinalOutput(safePrompt, mode, effectiveLang, currentHtml, currentCss, currentJs, editInstruction, cat, history || []);
+        const finalSynthesis = autoCheckAndFixServerOutput(rawSynthesis, mode, safePrompt, effectiveLang, cat);
+        res.json({ text: finalSynthesis, simulated: true, fallbackReason: msg });
       }
     } catch (error: any) {
       console.error("Error in /api/final-output:", error);

@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
   GEMINI_ACTIVE_MODEL,
+  classifyTopicDomain,
   generateDynamicFinalOutput,
   isServerStrictWebsiteBuildIntent,
   resolveEffectiveLanguage,
@@ -95,6 +96,7 @@ export default async function handler(req: any, res: any) {
     const safePrompt = typeof userPrompt === "string" ? userPrompt : "";
     const mode = isServerStrictWebsiteBuildIntent(safePrompt) ? "website" : outputMode || "plan_creative";
     const effectiveLang = resolveEffectiveLanguage(safePrompt, language);
+    const domain = classifyTopicDomain(safePrompt, selectedCategory);
     const envKey =
       process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"
         ? process.env.GEMINI_API_KEY
@@ -126,6 +128,8 @@ export default async function handler(req: any, res: any) {
     const systemInstruction =
       mode === "website"
         ? `Output runnable multi-file web code blocks (\`\`\`html:index.html, \`\`\`css:styles.css, \`\`\`javascript:script.js) for "${safePrompt}". No placeholders. ${langRule}`
+        : domain === "making"
+        ? `DOMAIN LOCK: Product Making, Engineering & DIY Prototype Construction. STRICTLY FORBIDDEN: Do NOT include business/marketing/pre-order/pricing/sales/schedule advice! Synthesize all 24 specialists across 7 departments with zero repetition into: 1) Required Materials & Exact Specs/Thicknesses, 2) Cutting, Sealing & Joining Methods, 3) Numbered Step-by-Step Assembly Instructions, 4) Leak/Load Testing & Safety Precautions. ${langRule}`
         : `Synthesize all distinct specialist ideas below without repeating anything or using generic templates. Provide: 1) Direct Topic Insight, 2) Distinct Specialist Ideas, 3) Real-World Practical Situations, 4) Step-by-Step New Ways ("എങ്ങനെ ചെയ്യാം"). ${langRule}`;
 
     const historyFormatted = (history || [])

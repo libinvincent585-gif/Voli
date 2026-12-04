@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Agent } from '../data/agents';
-import { OutputMode } from '../data/categories';
+import { ALL_7_DEPARTMENTS, OutputMode } from '../data/categories';
 import { DiscussionMessage } from './AgentFeed';
 import {
   parseMultiFileProjectOutput,
@@ -31,6 +31,7 @@ interface OfficeStageViewProps {
   onOpenLivePreview?: () => void;
   elapsedSeconds?: number;
   maxCapSeconds?: number;
+  targetTurns?: number;
   complexityLabel?: string;
   t: Record<string, string>;
 }
@@ -55,7 +56,8 @@ export const OfficeStageView: React.FC<OfficeStageViewProps> = ({
   onOpenLivePreview,
   elapsedSeconds = 0,
   maxCapSeconds = 30,
-  complexityLabel = 'Fast Round-Table (~8 sec)',
+  targetTurns = 24,
+  complexityLabel = '24 Specialists · 7 Depts Connected',
   t,
 }) => {
   const [boardLayout, setBoardLayout] = useState<'roundtable' | 'clusters' | 'grid'>('roundtable');
@@ -76,14 +78,30 @@ export const OfficeStageView: React.FC<OfficeStageViewProps> = ({
 
   const remainingSeconds = Math.max(0, maxCapSeconds - elapsedSeconds);
 
-  // Round-table active group: 10–24 category specialists sitting around the circle
-  const roundTableSeats = useMemo(() => agents.slice(0, Math.min(24, Math.max(10, agents.length))), [agents]);
+  // Round-table active group: all 24 interconnected specialists spanning all 7 departments
+  const roundTableSeats = useMemo(() => agents.slice(0, Math.min(24, Math.max(7, agents.length))), [agents]);
   const seatCount = roundTableSeats.length || 1;
   const activeSeatIdx = Math.max(
     0,
     roundTableSeats.findIndex((a) => a.id === activeAgent?.id)
   );
-  const progressPercent = hasFinalOutput ? 100 : Math.min(100, Math.round((history.length / 3) * 100));
+  const effectiveTarget = Math.max(1, Math.min(roundTableSeats.length, targetTurns));
+  const connectedCount = useMemo(
+    () =>
+      roundTableSeats.filter((a) => agentStatuses[a.id] === 'done' || agentStatuses[a.id] === 'speaking').length,
+    [roundTableSeats, agentStatuses]
+  );
+  const deptConnectionStats = useMemo(() => {
+    return ALL_7_DEPARTMENTS.map((dept) => {
+      const seated = roundTableSeats.filter((a) => a.department === dept);
+      const activeOrDone = seated.filter(
+        (a) => agentStatuses[a.id] === 'done' || agentStatuses[a.id] === 'speaking'
+      ).length;
+      const isSpeakingNow = seated.some((a) => a.id === activeAgentId);
+      return { dept, total: seated.length, activeOrDone, isSpeakingNow };
+    });
+  }, [roundTableSeats, agentStatuses, activeAgentId]);
+  const progressPercent = hasFinalOutput ? 100 : Math.min(100, Math.round((history.length / effectiveTarget) * 100));
 
   // Build stable starter preview below Round Table (never depends on elapsedSeconds/history ticks so iframe never flickers!)
   const safePromptShort = (userPrompt || 'Interactive Web Application').slice(0, 80);
@@ -340,15 +358,50 @@ if (btn && cnt) {
                   </span>
                 </div>
 
-                {/* Animated Pulse Beam from Speaking Seat to Center Table */}
+                {/* 24-Seat x 7-Department Interconnected SVG Network Mesh */}
                 <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-0">
+                  {roundTableSeats.map((seat, idx) => {
+                    const ang1 = (idx / seatCount) * Math.PI * 2 - Math.PI / 2;
+                    const x1 = 50 + 40 * Math.cos(ang1);
+                    const y1 = 50 + 40 * Math.sin(ang1);
+                    const nextIdx = (idx + 1) % seatCount;
+                    const ang2 = (nextIdx / seatCount) * Math.PI * 2 - Math.PI / 2;
+                    const x2 = 50 + 40 * Math.cos(ang2);
+                    const y2 = 50 + 40 * Math.sin(ang2);
+                    const st = agentStatuses[seat.id] || 'waiting';
+                    const isLinked = st === 'done' || st === 'speaking';
+                    return (
+                      <g key={`net-${seat.id}`}>
+                        <line
+                          x1={x1}
+                          y1={y1}
+                          x2={x2}
+                          y2={y2}
+                          stroke={isLinked ? '#34d399' : '#334155'}
+                          strokeOpacity={isLinked ? 0.45 : 0.25}
+                          strokeWidth={isLinked ? '0.55' : '0.35'}
+                        />
+                        {isLinked && (
+                          <line
+                            x1={x1}
+                            y1={y1}
+                            x2="50"
+                            y2="50"
+                            stroke="#10b981"
+                            strokeOpacity="0.4"
+                            strokeWidth="0.45"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
                   <line
                     x1={activeSeatX}
                     y1={activeSeatY}
                     x2="50"
                     y2="50"
                     stroke="#818cf8"
-                    strokeWidth="0.9"
+                    strokeWidth="0.95"
                     strokeDasharray="2.5 2"
                     className="animate-pulse"
                   />
@@ -421,20 +474,52 @@ if (btn && cnt) {
                 </div>
               </div>
 
-              {/* Recent Round-Table Turns Strip */}
-              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                {history.slice(-4).reverse().map((msg, i) => (
+              {/* 7-Department Live Connection Mesh Strip */}
+              <div className="bg-slate-950/75 border border-slate-800/90 rounded-2xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-emerald-300">
+                    🔗 24 Seats ↔ All 7 Departments Connected ({connectedCount}/{roundTableSeats.length})
+                  </span>
+                  <span className="font-mono text-slate-400">{history.length} responses</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {deptConnectionStats.map(({ dept, total, activeOrDone, isSpeakingNow }) => (
+                    <div
+                      key={dept}
+                      className={`px-2 py-1 rounded-lg border text-[10px] flex items-center justify-between gap-1 ${
+                        isSpeakingNow
+                          ? 'bg-indigo-600/25 border-indigo-400 text-white font-bold'
+                          : activeOrDone > 0
+                          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <span className="truncate">{dept.split('&')[0].trim()}</span>
+                      <span className="font-mono shrink-0">
+                        {activeOrDone}/{total}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Complete Scrollable Round-Table Turns Across All 24 Specialists */}
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {history.slice().reverse().map((msg, i) => (
                   <div
-                    key={`${msg.agentId}-${i}`}
+                    key={`${msg.agentId}-${history.length - i}`}
                     className="flex items-start gap-2 p-2 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs"
                   >
                     <span className={`w-5 h-5 rounded-md bg-gradient-to-tr ${msg.color} text-white text-[9px] font-bold flex items-center justify-center shrink-0 mt-0.5`}>
                       {msg.agentName.charAt(0)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-white">{msg.agentName}</span>
-                      <span className="text-[10px] text-indigo-400 ml-1.5">{msg.role}</span>
-                      <p className="text-[11px] text-slate-300 line-clamp-2">{msg.content}</p>
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        <span className="font-bold text-white">{msg.agentName}</span>
+                        <span className="text-[10px] text-indigo-400">{msg.role}</span>
+                        <span className="text-[9px] text-emerald-400/90 font-mono">[{msg.department}]</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed mt-0.5">{msg.content}</p>
                     </div>
                   </div>
                 ))}

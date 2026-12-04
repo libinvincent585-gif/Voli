@@ -363,7 +363,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, [isCooldown, cooldownTimer]);
 
-  // Main Multi-Agent Loop
+  // Main 24-Specialist x 7-Department Multi-Agent Wave Loop
   useEffect(() => {
     let isCancelled = false;
 
@@ -374,22 +374,30 @@ export default function App() {
       let idx = currentIndexRef.current;
       const currentConfig = configRef.current;
       const targetTurns = Math.min(currentConfig.maxTurns, agentsList.length);
+      const waveSize = 8;
 
       while (idx < targetTurns && runningRef.current && !pausedRef.current && !isCooldown) {
         if (elapsedRef.current >= maxCapRef.current) break;
 
-        const currentAgent = agentsList[idx];
-        setActiveAgentId(currentAgent.id);
-        setAgentStatuses((prev) => ({ ...prev, [currentAgent.id]: 'speaking' }));
+        const waveAgents = agentsList.slice(idx, Math.min(idx + waveSize, targetTurns));
+        if (waveAgents.length === 0) break;
+
+        setActiveAgentId(waveAgents[0].id);
+        setAgentStatuses((prev) => {
+          const next = { ...prev };
+          for (const a of waveAgents) next[a.id] = 'speaking';
+          return next;
+        });
 
         try {
-          const res = await fetch('/api/agent-turn', {
+          const res = await fetch('/api/agent-wave', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               userPrompt: prompt,
-              agent: currentAgent,
+              agents: waveAgents,
               history: historyRef.current,
+              waveOffset: idx,
               userApiKey: apiKey,
               userIntervention: interventionRef.current,
               language,
@@ -412,40 +420,54 @@ export default function App() {
 
           const data = await res.json();
           if (!res.ok) {
-            throw new Error(data.error || 'Failed to generate agent response');
+            throw new Error(data.error || 'Failed to generate specialist wave');
           }
 
           if (isCancelled || !runningRef.current) break;
 
+          const items: Array<{ agentId: number; text: string }> = Array.isArray(data.items) ? data.items : [];
+          const textById = new Map<number, string>(items.map((it) => [Number(it.agentId), String(it.text || '')]));
           const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          const newMessage: DiscussionMessage = {
-            agentId: currentAgent.id,
-            agentName: currentAgent.name,
-            department: currentAgent.department,
-            role: currentAgent.role,
-            color: currentAgent.color,
-            content: data.text,
+
+          const newMessages: DiscussionMessage[] = waveAgents.map((agent) => ({
+            agentId: agent.id,
+            agentName: agent.name,
+            department: agent.department,
+            role: agent.role,
+            color: agent.color,
+            content:
+              textById.get(agent.id) ||
+              `${agent.name} (${agent.role}): Contributed ${agent.department} perspective.`,
             timestamp,
-          };
+          }));
 
-          setHistory((prev) => [...prev, newMessage]);
-          setAgentStatuses((prev) => ({ ...prev, [currentAgent.id]: 'done' }));
-          setCurrentAgentIndex(idx + 1);
-          idx++;
+          const updatedHistory = [...historyRef.current, ...newMessages];
+          historyRef.current = updatedHistory;
+          setHistory(updatedHistory);
+          setAgentStatuses((prev) => {
+            const next = { ...prev };
+            for (const a of waveAgents) next[a.id] = 'done';
+            return next;
+          });
+          setActiveAgentId(waveAgents[waveAgents.length - 1].id);
+          idx += waveAgents.length;
+          setCurrentAgentIndex(idx);
 
-          if (voiceRef.current && runningRef.current && !pausedRef.current && 'speechSynthesis' in window) {
+          if (voiceRef.current && runningRef.current && !pausedRef.current && 'speechSynthesis' in window && newMessages[0]) {
             window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(`${currentAgent.name} says: ${data.text.slice(0, 180)}`);
+            const utterance = new SpeechSynthesisUtterance(
+              `${newMessages[0].agentName}: ${newMessages[0].content.slice(0, 180)}`
+            );
             utterance.rate = 1.0;
             window.speechSynthesis.speak(utterance);
           }
 
-          if (idx < targetTurns && runningRef.current && !pausedRef.current && !isCooldown) {
+          if (idx < targetTurns && runningRef.current && !pausedRef.current && !isCooldown && currentConfig.turnDelayMs > 0) {
             await new Promise((r) => setTimeout(r, currentConfig.turnDelayMs));
           }
         } catch (err: any) {
           console.error(err);
-          setError(err.message || 'Error occurred during agent turn');
+          setError(err.message || 'Error occurred during specialist wave');
           setIsRunning(false);
           break;
         }
@@ -481,7 +503,9 @@ export default function App() {
     const shouldOverrideCategory =
       !selectedCategory ||
       selectedCategory === 'General' ||
-      (!strictWeb && selectedCategory === 'App & Website Building');
+      (!strictWeb && selectedCategory === 'App & Website Building') ||
+      routed.categoryName === 'Product Making & Engineering' ||
+      routed.categoryName === 'Comedy & Creative';
     const resolvedCategory = shouldOverrideCategory ? routed.categoryName : selectedCategory;
     if (resolvedCategory !== selectedCategory) {
       setSelectedCategory(resolvedCategory);
@@ -1039,6 +1063,7 @@ export default function App() {
             onOpenLivePreview={() => setIsFinalOutputModalOpen(true)}
             elapsedSeconds={elapsedSeconds}
             maxCapSeconds={effectiveCapSeconds}
+            targetTurns={Math.min(detectedConfig.maxTurns, activeAgents.length)}
             complexityLabel={detectedConfig.badge}
             t={t}
           />

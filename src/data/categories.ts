@@ -284,6 +284,29 @@ export function isStrictWebsiteBuildIntent(prompt: string): boolean {
 
   if (hasExplicitSoftwareTarget) return true;
 
+  // Guard against physical product-making / DIY fabrication prompts being misclassified via words like "tool" or "shop"
+  const hasExplicitPhysicalMaking =
+    p.includes('എങ്ങനെ ഉണ്ടാക്ക') ||
+    p.includes('ഉണ്ടാക്കുന്ന വിധം') ||
+    p.includes('നിർമ്മിക്ക') ||
+    p.includes('മെറ്റീരിയൽ') ||
+    p.includes('കട്ടിംഗ്') ||
+    p.includes('സീലിംഗ്') ||
+    p.includes('അസംബ്ലി') ||
+    p.includes('പ്രോട്ടോടൈപ്പ്') ||
+    /\b(diy|prototype|fabricat|cutting|sealing|assembl|materials needed|how to make|how to manufacture)\b/i.test(p);
+
+  const hasExplicitDigitalCue =
+    /\b(app|application|site|website|webpage|web page|software|html|css|javascript|react|portal|dashboard|browser|game)\b/i.test(p) ||
+    p.includes('വെബ്') ||
+    p.includes('ആപ്പ്') ||
+    p.includes('സോഫ്റ്റ്') ||
+    p.includes('ഗെയിം');
+
+  if (hasExplicitPhysicalMaking && !hasExplicitDigitalCue) {
+    return false;
+  }
+
   // Build verb + software/UI noun pair
   const hasBuildVerb =
     /\b(create|build|make|develop|design|code|generate|launch)\b/i.test(p) ||
@@ -490,7 +513,48 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 3. House, Floor Plan, Land & Plot Suitability
+  // 3. Product Making, Fabrication, DIY Prototype & Step-by-Step Construction (NEVER misroute to Business & Finance)
+  const isIncomeOnlyQuery =
+    (p.includes('വരുമാനം ഉണ്ടാക്ക') ||
+      p.includes('പണം ഉണ്ടാക്ക') ||
+      /\b(make money|generate income|make profit|build a business)\b/i.test(p)) &&
+    !(
+      p.includes('മെറ്റീരിയൽ') ||
+      p.includes('കട്ടിംഗ്') ||
+      p.includes('സീലിംഗ്') ||
+      p.includes('അസംബ്ലി') ||
+      p.includes('പ്രോട്ടോടൈപ്പ്') ||
+      /\b(materials|cutting|sealing|assembly|prototype|fabricat)\b/i.test(p)
+    );
+
+  const isProductMakingIntent =
+    !isIncomeOnlyQuery &&
+    (p.includes('എങ്ങനെ ഉണ്ടാക്ക') ||
+      p.includes('ഉണ്ടാക്കുന്ന വിധം') ||
+      p.includes('നിർമ്മിക്ക') ||
+      p.includes('നിർമ്മാണ') ||
+      p.includes('മെറ്റീരിയല') ||
+      p.includes('മെറ്റീരിയൽ') ||
+      p.includes('കട്ടിംഗ്') ||
+      p.includes('സീലിംഗ്') ||
+      p.includes('അസംബ്ലി') ||
+      p.includes('പ്രോട്ടോടൈപ്പ്') ||
+      p.includes('ടെക്നിക്കൽ രീതി') ||
+      /\b(how to make|how to build|how to manufacture|fabricat|diy prototype|step-by-step construction|materials needed|cutting|sealing|assembly)\b/i.test(
+        p
+      )) &&
+    !(p.includes('floor plan') || p.includes('പ്ലോട്ട്') || p.includes('ഭൂമി') || p.includes('സ്ഥലം'));
+
+  if (isProductMakingIntent) {
+    return {
+      categoryName: 'Product Making & Engineering',
+      categoryTab: 'Market-First Inventions',
+      department: 'Invention & R&D',
+      outputMode: 'plan_creative',
+    };
+  }
+
+  // 4. House, Floor Plan, Land & Plot Suitability
   if (
     p.includes('land') ||
     p.includes('plot') ||
@@ -513,7 +577,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 4. Stories, Scripts & Video Media
+  // 5. Stories, Scripts & Video Media
   if (autoMode === 'story_video') {
     return {
       categoryName: 'Stories & Media',
@@ -523,7 +587,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 5. School, Science, Math & Education
+  // 6. School, Science, Math & Education
   if (
     p.includes('school') ||
     p.includes('physics') ||
@@ -547,7 +611,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 6. Agriculture, Electronics & DIY
+  // 7. Agriculture, Electronics & DIY
   if (
     p.includes('crop') ||
     p.includes('soil') ||
@@ -569,7 +633,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 6. Comedy, Satire, Skits & Humor Entertainment
+  // 8. Comedy, Satire, Skits & Humor Entertainment
   if (
     p.includes('comedy') ||
     p.includes('joke') ||
@@ -595,7 +659,7 @@ export function detectCategoryAndDepartment(
     };
   }
 
-  // 7. Business, Income, Shop, Sales & Startup Strategy
+  // 9. Business, Income, Shop, Sales & Startup Strategy
   if (
     p.includes('business') ||
     p.includes('startup') ||
@@ -730,20 +794,73 @@ export function detectCategoryAndDepartment(
   };
 }
 
+export const ALL_7_DEPARTMENTS = [
+  'Invention & R&D',
+  'Manufacturing & Sourcing',
+  'Tech & Web Builders',
+  'Strategy & Finance',
+  'Creative & Media',
+  'First-Principles Panel',
+  'Critics & Compilers',
+] as const;
+
 export function orderAgentsForDepartment<T extends { id: number; department: string }>(
   allAgents: T[],
   primaryDepartment: string,
   limitCount: number = 80
 ): T[] {
-  const primary = allAgents.filter((a) => a.department === primaryDepartment);
-  const criticsAndCompilers = allAgents.filter(
-    (a) => a.department === 'Critics & Compilers' && a.department !== primaryDepartment
+  const byDept = new Map<string, T[]>();
+  for (const dept of ALL_7_DEPARTMENTS) {
+    byDept.set(
+      dept,
+      allAgents.filter((a) => a.department === dept)
+    );
+  }
+  const extraAgents = allAgents.filter((a) => !(ALL_7_DEPARTMENTS as readonly string[]).includes(a.department));
+
+  // Seat all 24 Round-Table positions across ALL 7 departments:
+  // 6 specialists from primaryDepartment + 3 specialists from each of the remaining 6 departments = 24 interconnected seats!
+  const roundTable24: T[] = [];
+  const usedIds = new Set<number>();
+
+  const takeFromDept = (dept: string, count: number) => {
+    const list = byDept.get(dept) || [];
+    let taken = 0;
+    for (const agent of list) {
+      if (!usedIds.has(agent.id)) {
+        roundTable24.push(agent);
+        usedIds.add(agent.id);
+        taken++;
+        if (taken >= count) break;
+      }
+    }
+  };
+
+  const resolvedPrimary = (ALL_7_DEPARTMENTS as readonly string[]).includes(primaryDepartment)
+    ? primaryDepartment
+    : ALL_7_DEPARTMENTS[0];
+
+  takeFromDept(resolvedPrimary, 6);
+  for (const dept of ALL_7_DEPARTMENTS) {
+    if (dept !== resolvedPrimary) {
+      takeFromDept(dept, 3);
+    }
+  }
+
+  // Fill up to 24 if any department list was smaller
+  for (const agent of allAgents) {
+    if (roundTable24.length >= 24) break;
+    if (!usedIds.has(agent.id)) {
+      roundTable24.push(agent);
+      usedIds.add(agent.id);
+    }
+  }
+
+  const remainingPrimary = (byDept.get(resolvedPrimary) || []).filter((a) => !usedIds.has(a.id));
+  const remainingOthers = allAgents.filter(
+    (a) => a.department !== resolvedPrimary && !usedIds.has(a.id)
   );
-  const others = allAgents.filter(
-    (a) => a.department !== primaryDepartment && a.department !== 'Critics & Compilers'
-  );
-  // Put primary category specialists first, followed by key critics/compilers, then remaining 80-agent office team
-  const combined = [...primary, ...criticsAndCompilers.slice(0, 5), ...others, ...criticsAndCompilers.slice(5)];
+  const combined = [...roundTable24, ...remainingPrimary, ...remainingOthers, ...extraAgents];
   return combined.slice(0, limitCount);
 }
 

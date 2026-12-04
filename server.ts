@@ -6,8 +6,10 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
 import {
   GEMINI_ACTIVE_MODEL,
+  classifyTopicDomain,
   getServerStatus,
   runAgentTurn,
+  runAgentWave,
   resolveEffectiveLanguage,
   generateDynamicFinalOutput,
   withTimeout as sharedWithTimeout,
@@ -1734,6 +1736,16 @@ async function startServer() {
     }
   });
 
+  app.post("/api/agent-wave", async (req, res) => {
+    try {
+      const result = await runAgentWave(req.body || {});
+      return res.status(result.status).json(result.body);
+    } catch (error: any) {
+      console.error("Error in /api/agent-wave:", error);
+      res.status(500).json({ error: error.message || "Failed to generate agent wave" });
+    }
+  });
+
   app.post("/api/final-output", async (req, res) => {
     try {
       const { userPrompt, history, userApiKey, outputMode, selectedCategory, language, currentHtml, currentCss, currentJs, editInstruction, fastStarter } = req.body || {};
@@ -1743,6 +1755,7 @@ async function startServer() {
       const mode = isServerStrictWebsiteBuildIntent(safePrompt) ? 'website' : (outputMode || 'plan_creative');
       const effectiveLang = resolveEffectiveLanguage(safePrompt, language || 'en');
       const cat = selectedCategory || 'General';
+      const domain = classifyTopicDomain(safePrompt, cat);
 
       if (fastStarter || !apiKey) {
         const rawSynthesis = generateSimulatedFinalOutput(safePrompt, mode, effectiveLang, currentHtml, currentCss, currentJs, editInstruction, cat, history || []);
@@ -1796,10 +1809,19 @@ async function startServer() {
           modeInstruction = "CRITICAL REQUIREMENT FOR STORY & VIDEO MODE:\n" +
             "Selected Category: " + cat + "\n" +
             "Structure with 3 vivid scenes ([SCENE 1..3], [IMAGE_PROMPT:], [SCREEN_TEST:], [CAPTION:], [VOICEOVER:]) followed by '## Full Narrative Script'.";
+        } else if (domain === 'making') {
+          modeInstruction = "CRITICAL DOMAIN LOCK — PRODUCT MAKING, ENGINEERING & DIY PROTOTYPE CONSTRUCTION:\n" +
+            "Selected Category: " + cat + "\n" +
+            "STRICTLY FORBIDDEN: NEVER output business models, marketing, pre-orders, co-working spaces, pricing/sales strategies, or daily schedules!\n" +
+            "Synthesize EVERY unique specialist angle across all 7 departments with ZERO repetition into clear sections:\n" +
+            "1. **ആവശ്യമായ മെറ്റീരിയലുകളും അളവുകളും / Required Materials, Thicknesses & Tools**\n" +
+            "2. **കട്ടിംഗ്, സീലിംഗ് & ജോയിനിംഗ് രീതികൾ / Cutting, Pattern & Sealing Methods**\n" +
+            "3. **ഘട്ടം ഘട്ടമായുള്ള നിർമ്മാണ ക്രമം / Numbered Step-by-Step Assembly Guide**\n" +
+            "4. **ചോർച്ച/ഭാര ടെസ്റ്റിംഗും സുരക്ഷാ മുൻകരുതലുകളും / Quality Testing & Safety Precautions**";
         } else {
           modeInstruction = "CRITICAL REQUIREMENT FOR TOPIC-SPECIFIC IDEAS & EXECUTION GUIDE (Business, Comedy, Inventions, Plans):\n" +
             "Selected Category: " + cat + "\n" +
-            "Synthesize distinct non-repeating ideas from all contributing specialists, concrete real-world practical situations, innovative low-cost ways to execute ('എങ്ങനെ ചെയ്യാം'), and a step-by-step action roadmap tailored 100% to this exact prompt.";
+            "Synthesize distinct non-repeating ideas from all contributing specialists across all 7 departments, concrete real-world practical situations, innovative low-cost ways to execute ('എങ്ങനെ ചെയ്യാം'), and a step-by-step action roadmap tailored 100% to this exact prompt.";
         }
 
         const systemInstruction = "You are the Executive Synthesizer of the Voli 80-Agent Studio.\n" +
